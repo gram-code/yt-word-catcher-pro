@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        9.1
+// @version        9.2
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -1030,7 +1030,12 @@
       let raw = null;
       try {
         raw = GM_getValue(key, null);
-        if (raw === null) return { value: fb, corruptKey: null, corrupted: false };
+        if (raw === null || raw === undefined) {
+          return { value: fb, corruptKey: null, corrupted: false };
+        }
+        if (typeof raw !== 'string') {
+          return { value: raw, corruptKey: null, corrupted: false };
+        }
         return { value: JSON.parse(raw), corruptKey: null, corrupted: false };
       } catch {
         let corruptKey = null;
@@ -1236,7 +1241,27 @@
       const listenerId = GM_addValueChangeListener(
         this.KEYS.WORDS,
         (name, old_value, new_value, remote) => {
-          if (remote) { try { callback(new_value ? JSON.parse(new_value) : {}); } catch {} }
+          if (!remote) return;
+          try {
+            const parsed = new_value
+              ? (typeof new_value === 'string' ? JSON.parse(new_value) : new_value)
+              : {};
+            callback(parsed);
+          } catch {}
+        }
+      );
+      return () => {
+        if (typeof GM_removeValueChangeListener === 'function') GM_removeValueChangeListener(listenerId);
+      };
+    }
+
+    static onConfigChanged(callback) {
+      if (typeof GM_addValueChangeListener !== 'function') return () => {};
+      const listenerId = GM_addValueChangeListener(
+        this.KEYS.CONFIG,
+        (name, old_value, new_value, remote) => {
+          if (!remote) return;
+          try { callback(this.loadConfig()); } catch {}
         }
       );
       return () => {
@@ -2033,6 +2058,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
   class SettingsModal extends BaseModal {
     constructor(app) {
       super(I18n.t('settings_title'), app);
+      this.app.config = StorageService.loadConfig();
       this.draftConfig = {
         ...this.app.config,
         providerOrder: [...this.app.config.providerOrder],
@@ -2773,6 +2799,27 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
           this.popup.updateSaveButton(StorageService.hasWord(this.currentWord, this.pairKey()));
         }
       });
+
+      this.unsubscribeConfig = StorageService.onConfigChanged(nextCfg => {
+        const prevUiLang = this.config.uiLang;
+        const prevStudyLang = this.config.studyLang;
+        this.config = nextCfg;
+        if (this.activeModal instanceof SettingsModal) return;
+        this.applyTheme(this.config.theme);
+        this.overlay.applyStyles(this.config);
+        if (!this.config.enabled && this.isFrozen && !this.isModalOpen) {
+          this.unfreeze(true);
+        }
+        this.applyEnabledVisuals(this.config.enabled);
+        if (prevStudyLang !== this.config.studyLang && !this.isFrozen) {
+          this.overlay.reset();
+          this.updateSubtitles();
+        }
+        if (prevUiLang !== this.config.uiLang) {
+          I18n.init(this.config.uiLang);
+          this.updateLocalization();
+        }
+      });
     }
 
     applyTheme(theme) {
@@ -2803,7 +2850,8 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
     }
 
     setEnabled(enabled) {
-      this.config.enabled = Boolean(enabled);
+      // Reload latest config so toggling in another tab never overwrites recent settings.
+      this.config = { ...StorageService.loadConfig(), enabled: Boolean(enabled) };
       StorageService.saveConfig(this.config);
       if (!this.config.enabled && this.isFrozen && !this.isModalOpen) {
         this.unfreeze(true);
@@ -2878,6 +2926,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       clearTimeout(this.bootTimeout);
       this.bootTimeout = null;
       if (this.unsubscribeWords) { this.unsubscribeWords(); this.unsubscribeWords = null; }
+      if (this.unsubscribeConfig) { this.unsubscribeConfig(); this.unsubscribeConfig = null; }
       TtsService.clearCache();
       if (this.player) this.player.classList.remove('ywc-on');
       if (this.overlay.container.isConnected) this.overlay.container.remove();
