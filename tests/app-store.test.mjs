@@ -1,0 +1,198 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CONFIG } from '../src/config/constants.js';
+import { AppStore } from '../src/storage/app-store.js';
+import { LS_STORAGE_KEYS, STORAGE_KEYS, UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
+
+function createMockEnv({ gm = {}, ls = {}, nowStart = 1_700_000_000_000 } = {}) {
+  let gmStore = { ...gm };
+  let lsStore = { ...ls };
+  let gmGetCalls = 0;
+  let nowVal = nowStart;
+  let nextListenerId = 1;
+  const gmListeners = new Map();
+  const winListeners = new Map();
+
+  const env = {
+    gmGet: (k, d) => {
+      gmGetCalls++;
+      return Object.prototype.hasOwnProperty.call(gmStore, k) ? gmStore[k] : d;
+    },
+    gmSet: (k, v) => { gmStore[k] = v; },
+    gmAddListener: (k, cb) => {
+      const id = nextListenerId++;
+      gmListeners.set(id, { k, cb });
+      return id;
+    },
+    gmRemoveListener: id => { gmListeners.delete(id); },
+    localStorage: {
+      getItem: k => (Object.prototype.hasOwnProperty.call(lsStore, k) ? lsStore[k] : null),
+      setItem: (k, v) => { lsStore[k] = String(v); },
+    },
+    windowObj: {
+      addEventListener: (type, fn) => {
+        if (!winListeners.has(type)) winListeners.set(type, new Set());
+        winListeners.get(type).add(fn);
+      },
+      removeEventListener: (type, fn) => {
+        winListeners.get(type)?.delete(fn);
+      },
+    },
+    now: () => nowVal,
+  };
+
+  return {
+    env,
+    getGm: () => gmStore,
+    setGm: next => { gmStore = next; },
+    getLs: () => lsStore,
+    setLs: next => { lsStore = next; },
+    getGmReadCount: () => gmGetCalls,
+    resetGmReadCount: () => { gmGetCalls = 0; },
+    advanceTime: ms => { nowVal += ms; },
+    emitGmRemote: (key, newVal) => {
+      gmStore[key] = newVal;
+      for (const { k, cb } of gmListeners.values()) {
+        if (k === key) cb(k, null, newVal, true);
+      }
+    },
+    emitStorageEvent: (key, newVal) => {
+      lsStore[key] = newVal;
+      for (const fn of (winListeners.get('storage') || [])) {
+        fn({ key, newValue: newVal });
+      }
+    },
+    listenerCount: () => gmListeners.size + (winListeners.get('storage')?.size || 0),
+  };
+}
+
+describe('AppStore & UserscriptStorageAdapter', () => {
+  it('serves hot reads (hasWord, getWords, getConfig) from in-memory cache without re-reading GM', () => {
+    const mock = createMockEnv();
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
+    store.toggleWord('hello', 'привет', '', 'say hello', 'https://youtu.be/abcdefghijk?t=5', 'en-ru');
+
+    mock.resetGmReadCount();
+    assert.equal(store.hasWord('hello', 'en-ru'), true);
+    assert.equal(store.hasWord('missing', 'en-ru'), false);
+    assert.equal(store.getWords('en-ru').length, 1);
+    assert.equal(store.getConfig().nativeLang, 'ru');
+    assert.equal(mock.getGmReadCount(), 0);
+    store.destroy();
+  });
+
+  it('never writes deeplKey into localStorage and recovers from full GM wipe (Safari scenario)', () => {
+    const mock = createMockEnv();
+    const store1 = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
+    store1.saveConfig({
+      ...store1.getConfig(),
+      studyLang: 'ja',
+      nativeLang: 'ru',
+      theme: 'midnight',
+      deeplKey: '12345678-aaaa-bbbb-cccc-1234567890ab:fx',
+    });
+    store1.toggleWord('猫', 'кошка', 'neko', '猫が好き', 'https://youtu.be/abcdefghijk?t=12', 'ja-ru');
+    store1.destroy();
+
+    assert.equal(JSON.stringify(mock.getLs()).includes('12345678-aaaa'), false);
+
+    // Simulate Tampermonkey Safari wiping GM storage on reload/update
+    mock.setGm({});
+    const store2 = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
+    assert.equal(store2.getConfig().studyLang, 'ja');
+    assert.equal(store2.getConfig().nativeLang, 'ru');
+    assert.equal(store2.getConfig().theme, 'midnight');
+    assert.equal(store2.getConfig().deeplKey, '');
+    assert.equal(store2.getWords('ja-ru').length, 1);
+    assert.equal(store2.getWords('ja-ru')[0].w, '猫');
+    store2.destroy();
+  });
+
+  it('prefers newer localStorage snapshot over stale GM snapshot while keeping deeplKey from GM', () => {
+    const oldTs = 1_700_000_000_000;
+    const newTs = oldTs + 5000;
+    const mock = createMockEnv({
+      gm: {
+        [STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru', deeplKey: 'keep-me:fx', _updatedAt: oldTs }),
+        [STORAGE_KEYS.WORDS]: JSON.stringify({ 'ja-ru': [] }),
+        [STORAGE_KEYS.WORDS_TS]: JSON.stringify(oldTs),
+      },
+      ls: {
+        [LS_STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'de', nativeLang: 'ru', _updatedAt: newTs }),
+        [LS_STORAGE_KEYS.WORDS]: JSON.stringify({ 'ja-ru': [{ w: '犬', tr: 'собака', read: 'inu', ctx: '', url: '', d: '2026-12-21' }] }),
+        [LS_STORAGE_KEYS.WORDS_TS]: JSON.stringify(newTs),
+      },
+      nowStart: newTs,
+    });
+
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
+    assert.equal(store.getConfig().studyLang, 'de');
+    assert.equal(store.getConfig().deeplKey, 'keep-me:fx');
+    assert.equal(store.getWords('ja-ru').length, 1);
+
+    // Intentional clearWords within the exact same ms still beats a stale GM revert!
+    const snapshotBeforeClear = { ...mock.getGm() };
+    store.clearWords('ja-ru');
+    mock.setGm(snapshotBeforeClear);
+    assert.equal(store.reloadWords()['ja-ru'].length, 0);
+    store.destroy();
+  });
+
+  it('handles corrupt config without creating backup keys containing deeplKey, and deduplicates corrupt words backup', () => {
+    const mock = createMockEnv({
+      gm: {
+        [STORAGE_KEYS.CONFIG]: '{corrupt_config_with_deeplKey',
+        [STORAGE_KEYS.WORDS]: '{corrupt_words',
+      },
+    });
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+    const corruptKey = store.getCorruptKey();
+    assert.ok(corruptKey && corruptKey.startsWith(STORAGE_KEYS.CORRUPT_PREFIX));
+    // Config was reset cleanly without spawning a backup key; only 1 words backup exists
+    const corruptKeys = Object.keys(mock.getGm()).filter(
+      k => k.startsWith(STORAGE_KEYS.CORRUPT_PREFIX) && k !== STORAGE_KEYS.CORRUPT_LAST_KEY
+    );
+    assert.equal(corruptKeys.length, 1);
+    assert.equal(mock.getGm()[corruptKeys[0]], '{corrupt_words');
+    assert.equal(Object.values(mock.getGm()).includes('{corrupt_config_with_deeplKey'), false);
+    store.destroy();
+  });
+
+  it('syncs config and words across tabs via both GM listeners and window storage events, and cleans up on destroy', () => {
+    const mock = createMockEnv();
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+    let lastCfg = null;
+    let lastWords = null;
+    store.subscribeConfig(c => { lastCfg = c; });
+    store.subscribeWords(w => { lastWords = w; });
+
+    mock.advanceTime(1000);
+    mock.emitStorageEvent(
+      LS_STORAGE_KEYS.CONFIG,
+      JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'fr', nativeLang: 'en', _updatedAt: mock.env.now() })
+    );
+    assert.equal(lastCfg.studyLang, 'fr');
+
+    mock.advanceTime(1000);
+    mock.emitGmRemote(
+      STORAGE_KEYS.WORDS,
+      JSON.stringify({ 'fr-en': [{ w: 'merci', tr: 'thanks', read: '', ctx: '', url: '', d: '2026-12-21' }] })
+    );
+    assert.equal(lastWords['fr-en'][0].w, 'merci');
+
+    store.destroy();
+    assert.equal(mock.listenerCount(), 0);
+  });
+
+  it('tolerates throwing localStorage (QuotaExceededError / SecurityError)', () => {
+    const mock = createMockEnv();
+    mock.env.localStorage = {
+      getItem: () => { throw new Error('SecurityError'); },
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    };
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+    store.saveConfig({ ...store.getConfig(), studyLang: 'it', nativeLang: 'en' });
+    assert.equal(store.reloadConfig().studyLang, 'it');
+    store.destroy();
+  });
+});

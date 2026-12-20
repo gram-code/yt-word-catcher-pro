@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-9.3-blue" alt="Version 9.3" height="20" />
+  <img src="https://img.shields.io/badge/version-10.0-blue" alt="Version 10.0" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
@@ -17,8 +17,8 @@ A 100% free, open-source interactive YouTube subtitle translator and vocabulary 
 This project was **vibe-coded with AI** — iteratively built, audited for security, hardened, and cleaned up with AI coding assistants.
 
 Why you can still inspect and trust it:
-- **Single readable file:** No build step, no minification, no obfuscation, and zero third-party runtime libraries.
-- **Inspectable source:** You can inspect the full source of [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) directly before installing it.
+- **Readable, unminified output:** Authored as clean ES modules in [`src/`](./src) and assembled into a single unminified, unobfuscated [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) by a tiny zero-dependency build script ([`scripts/build-userscript.mjs`](./scripts/build-userscript.mjs)) — zero `node_modules` and zero third-party runtime libraries.
+- **Inspectable & tested source:** You can inspect the full userscript directly before installing it and run the built-in Node test suite (`npm test`) without installing packages.
 - **Contributions welcome:** Bug reports, edge-case fixes, translations, and pull requests are always appreciated.
 
 ---
@@ -91,6 +91,32 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 - **Desktop YouTube only:** Built for desktop `www.youtube.com` / `youtube.com`. Mobile YouTube (`m.youtube.com`) and Shorts players with non-standard caption containers are not supported.
 - **No built-in SRS algorithm:** The included flashcards provide a simple shuffled review mode rather than a Spaced Repetition System (SRS). For full spaced repetition scheduling, export your decks to [Anki](https://apps.ankiweb.net/) using the built-in `.txt` or `.zip` export.
 - **Browser storage volatility:** Userscript storage can be cleared if you uninstall your userscript manager or reset browser profiles. Back up your vocabulary regularly via **Export All Decks (.zip)**.
+
+---
+
+## Development & Architecture
+
+The project uses native ES modules with **zero npm dependencies** (requires Node.js 20+):
+
+```text
+src/
+├── meta.user.js              # Userscript metadata banner
+├── config/constants.js       # Languages, themes, font allowlist, YouTube selectors
+├── i18n/                     # 5 locale dictionaries (en, ru, es, de, fr) + I18n
+├── utils/                    # DOM helpers, ZipWriter (UTF-8 + CRC32), AnkiExporter
+├── storage/                  # config-schema, UserscriptStorageAdapter (GM + LS), AppStore
+├── services/                 # HttpClient (AbortSignal + anonymous), providers, TtsService
+├── ui/                       # Styles, closed Shadow DOM modals/toasts, overlay, popup, player bar
+├── youtube/youtube-adapter.js # YouTube DOM observers, SPA navigation, caption extraction
+├── app.js                    # Application coordinator
+└── main.js                   # Entry point
+```
+
+```bash
+npm run build   # Bundle src/ -> yt-word-catcher-pro.user.js (unminified)
+npm test        # Run built-in Node test suite (tests/*.test.mjs)
+npm run check   # Build + syntax check + tests
+```
 
 ---
 

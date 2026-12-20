@@ -1,0 +1,212 @@
+import { DEFAULT_CONFIG } from '../config/constants.js';
+import { DOM } from '../utils/dom.js';
+import {
+  applyLegacyConfigFields,
+  convertLegacyV5Config,
+  detectInitialLanguages,
+  isValidWord,
+  pairKey,
+  sanitizeConfig,
+} from './config-schema.js';
+import { UserscriptStorageAdapter } from './storage-adapter.js';
+
+/**
+ * In-memory cached state store backed by a pluggable StorageAdapter.
+ * Avoids repeated JSON.parse on hot read paths (hasWord, getWords) while
+ * still refreshing from persistence before writes to prevent cross-tab races.
+ */
+export class AppStore {
+  constructor(adapter = new UserscriptStorageAdapter(), { browserLang } = {}) {
+    this.adapter = adapter;
+    this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
+    this._configListeners = new Set();
+    this._wordsListeners = new Set();
+    this._corruptKey = null;
+
+    this._config = this.reloadConfig();
+    this._wordsMap = this.reloadWords();
+
+    this._unsubscribeExternal = this.adapter.subscribe({
+      onExternalConfig: () => {
+        this._config = this.reloadConfig();
+        this._emitConfig();
+      },
+      onExternalWords: () => {
+        this._wordsMap = this.reloadWords();
+        this._emitWords();
+      },
+    });
+  }
+
+  getCorruptKey() {
+    return this._corruptKey;
+  }
+
+  getConfig() {
+    return this._config;
+  }
+
+  getPairKey() {
+    return pairKey(this._config);
+  }
+
+  getWordsMap() {
+    return this._wordsMap;
+  }
+
+  getWords(pair) {
+    const list = Object.hasOwn(this._wordsMap, pair) ? this._wordsMap[pair] : null;
+    return Array.isArray(list) ? list.filter(x => isValidWord(x)) : [];
+  }
+
+  hasWord(text, pair) {
+    const target = String(text || '').trim().toLowerCase();
+    if (!target) return false;
+    return this.getWords(pair).some(item => (item.w || '').toLowerCase() === target);
+  }
+
+  reloadConfig() {
+    const { stored: rawStored, needsGmReset, recoveredFromLs, needsLsSeed } = this.adapter.readConfigRecord();
+    let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
+
+    if (!stored) {
+      const legacy = convertLegacyV5Config(this.adapter.readLegacyConfig());
+      if (legacy) stored = legacy;
+    }
+
+    const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
+    if (!stored) {
+      Object.assign(cfg, detectInitialLanguages(this._browserLang));
+    }
+
+    const clean = sanitizeConfig(cfg);
+    if (needsGmReset || recoveredFromLs) {
+      this.adapter.writeGmConfigOnly(clean);
+    }
+    if (needsLsSeed) {
+      this.adapter.seedPublicConfigMirror(clean);
+    }
+    this._config = clean;
+    return clean;
+  }
+
+  saveConfig(nextCfg) {
+    const clean = sanitizeConfig(nextCfg);
+    const saved = this.adapter.writeConfig(clean, { bumpTimestamp: true });
+    this._config = saved;
+    this._emitConfig();
+    return saved;
+  }
+
+  setEnabled(enabled) {
+    const fresh = this.reloadConfig();
+    return this.saveConfig({ ...fresh, enabled: Boolean(enabled) });
+  }
+
+  reloadWords() {
+    const { map, corruptKey, needsLegacyMigration } = this.adapter.readWordsRecord();
+    if (corruptKey) this._corruptKey = corruptKey;
+
+    if (needsLegacyMigration) {
+      const migrated = {};
+      const legacy = this.adapter.readLegacyWords();
+      if (legacy && legacy.length) {
+        migrated[pairKey(this._config)] = legacy.filter(x => isValidWord(x));
+      }
+      this.adapter.writeWordsMap(migrated);
+      this._wordsMap = migrated;
+      return migrated;
+    }
+
+    this._wordsMap = map || {};
+    return this._wordsMap;
+  }
+
+  _persistPairWords(list, pair) {
+    const freshMap = { ...this.reloadWords() };
+    freshMap[pair] = list;
+    this.adapter.writeWordsMap(freshMap);
+    this._wordsMap = freshMap;
+    this._emitWords();
+  }
+
+  toggleWord(word, tr, read, ctx, url, pair) {
+    const freshMap = this.reloadWords();
+    const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+      ? freshMap[pair].filter(x => isValidWord(x)) : [];
+    const cleanWord = String(word || '').trim().slice(0, 500);
+    const idx = list.findIndex(x => (x.w || '').toLowerCase() === cleanWord.toLowerCase());
+    let saved = false;
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push({
+        w: cleanWord,
+        tr: String(tr || '').trim().slice(0, 500),
+        read: String(read || '').trim().slice(0, 300),
+        ctx: String(ctx || '').trim().slice(0, 500),
+        url: DOM.parseSafeHttpUrl(url),
+        d: DOM.today(),
+      });
+      saved = true;
+    }
+    this._persistPairWords(list, pair);
+    return saved;
+  }
+
+  enrichSavedWord(word, pair, { tr, read }) {
+    if (!this.hasWord(word, pair)) return false;
+    const freshMap = this.reloadWords();
+    const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+      ? freshMap[pair].filter(x => isValidWord(x)) : [];
+    const target = String(word || '').trim().toLowerCase();
+    const item = list.find(x => (x.w || '').toLowerCase() === target);
+    if (!item) return false;
+    let changed = false;
+    if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
+    if (!item.read && read) { item.read = String(read).trim().slice(0, 300); changed = true; }
+    if (changed) this._persistPairWords(list, pair);
+    return changed;
+  }
+
+  deleteWord(word, pair) {
+    const freshMap = this.reloadWords();
+    const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+      ? freshMap[pair].filter(x => isValidWord(x)) : [];
+    const targetLower = String(word || '').trim().toLowerCase();
+    const nextList = list.filter(x => (x.w || '').trim().toLowerCase() !== targetLower);
+    this._persistPairWords(nextList, pair);
+    return nextList;
+  }
+
+  clearWords(pair) {
+    this._persistPairWords([], pair);
+  }
+
+  subscribeConfig(listener) {
+    this._configListeners.add(listener);
+    return () => this._configListeners.delete(listener);
+  }
+
+  subscribeWords(listener) {
+    this._wordsListeners.add(listener);
+    return () => this._wordsListeners.delete(listener);
+  }
+
+  _emitConfig() {
+    this._configListeners.forEach(fn => { try { fn(this._config); } catch {} });
+  }
+
+  _emitWords() {
+    this._wordsListeners.forEach(fn => { try { fn(this._wordsMap); } catch {} });
+  }
+
+  destroy() {
+    if (this._unsubscribeExternal) {
+      this._unsubscribeExternal();
+      this._unsubscribeExternal = null;
+    }
+    this._configListeners.clear();
+    this._wordsListeners.clear();
+  }
+}

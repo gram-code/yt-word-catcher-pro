@@ -1,0 +1,20 @@
+{
+  "name": "yt-word-catcher-pro",
+  "version": "10.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive YouTube subtitle translator, vocabulary builder, flashcards, and Anki exporter (userscript)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gram-code/yt-word-catcher-pro.git"
+  },
+  "scripts": {
+    "build": "node scripts/build-userscript.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run build && node --check yt-word-catcher-pro.user.js && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

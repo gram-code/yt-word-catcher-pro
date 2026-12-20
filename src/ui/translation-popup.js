@@ -1,0 +1,157 @@
+import { POS_MAP, THEMES } from '../config/constants.js';
+import { I18n } from '../i18n/i18n.js';
+import { DOM } from '../utils/dom.js';
+
+export class TranslationPopup {
+  constructor(callbacks, theme) {
+    this.callbacks = callbacks;
+    this.node = DOM.el('div', 'ywc-pop');
+    this.setTheme(theme);
+    this.currentTranslationText = '';
+    this.isCopying = false;
+    this.copyTimeout = null;
+    this.initUI();
+  }
+
+  setTheme(theme) {
+    this.node.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, theme) ? theme : 'youtube');
+  }
+
+  initUI() {
+    const head = DOM.el('div', 'ywc-head');
+    this.srcEl = DOM.el('div', 'ywc-src');
+    this.btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+    this.btnSave = DOM.el('button', 'ywc-btn', '⭐');
+    this.btnClose = DOM.el('button', 'ywc-btn', '❌');
+    head.append(this.srcEl, this.btnSpeak, this.btnSave, this.btnClose);
+
+    this.readEl = DOM.el('div', 'ywc-read');
+    this.trEl = DOM.el('div', 'ywc-tr');
+    this.altEl = DOM.el('div', 'ywc-dict-row');
+    this.dictEl = DOM.el('div', 'ywc-dict');
+    const foot = DOM.el('div', 'ywc-foot');
+    this.badgeEl = DOM.el('span', 'ywc-badge');
+    foot.appendChild(this.badgeEl);
+
+    this.node.append(head, this.readEl, this.trEl, this.altEl, this.dictEl, foot);
+
+    ['pointerdown', 'mousedown'].forEach(t => {
+      this.node.addEventListener(t, e => e.stopPropagation());
+    });
+
+    this.btnSpeak.onclick = () => this.callbacks.onSpeak();
+    this.btnSave.onclick = () => this.callbacks.onToggleSave();
+    this.btnClose.onclick = () => this.callbacks.onClose();
+
+    this.trEl.onclick = async () => {
+      if (!this.currentTranslationText || this.isCopying) return;
+      this.isCopying = true;
+      try {
+        await navigator.clipboard.writeText(this.currentTranslationText);
+        this.trEl.textContent = I18n.t('pop_copied');
+        clearTimeout(this.copyTimeout);
+        this.copyTimeout = setTimeout(() => {
+          this.trEl.textContent = this.currentTranslationText;
+          this.isCopying = false;
+        }, 1000);
+      } catch (e) {
+        this.isCopying = false;
+        console.warn('[YWC] Copy error:', e);
+      }
+    };
+
+    this.updateLocalization();
+  }
+
+  updateLocalization() {
+    this.btnSpeak.title = I18n.t('btn_speak');
+    this.btnSave.title = I18n.t('btn_save');
+    this.btnClose.title = I18n.t('btn_close');
+    this.trEl.title = I18n.t('pop_copy_hint');
+  }
+
+  resetCopyState() { clearTimeout(this.copyTimeout); this.isCopying = false; }
+
+  showLoading(text) {
+    this.resetCopyState();
+    this.currentTranslationText = '';
+    this.srcEl.textContent = text;
+    this.readEl.style.display = 'none';
+    this.altEl.style.display = 'none';
+    this.trEl.textContent = I18n.t('pop_translating');
+    this.dictEl.style.display = 'none';
+    this.dictEl.textContent = '';
+    this.badgeEl.textContent = I18n.t('pop_polling');
+    this.updateSaveButton(this.callbacks.isSaved(text));
+    this.node.classList.add('ywc-open');
+  }
+
+  setProgress(providerName) {
+    if (this.node.classList.contains('ywc-open')) this.badgeEl.textContent = `${providerName}...`;
+  }
+
+  showResult(text, res) {
+    this.resetCopyState();
+    this.currentTranslationText = res.main;
+    this.srcEl.textContent = text;
+    this.trEl.textContent = res.main;
+    this.badgeEl.textContent = `${I18n.t('pop_service')}: ${res.providerName}`;
+
+    const read = res.translitSrc || '';
+    this.readEl.textContent = read ? `[${read}]` : '';
+    this.readEl.style.display = read ? 'block' : 'none';
+
+    this.altEl.textContent = '';
+    if (res.alts && res.alts.length) {
+      this.altEl.style.display = 'block';
+      this.altEl.append(
+        DOM.el('span', 'ywc-dict-pos', `${I18n.t('pop_alt_label')}: `),
+        document.createTextNode(res.alts.join(', '))
+      );
+    } else {
+      this.altEl.style.display = 'none';
+    }
+
+    this.dictEl.textContent = '';
+    if (res.dict && res.dict.length > 0) {
+      this.dictEl.style.display = 'block';
+      res.dict.forEach(item => {
+        const row = DOM.el('div', 'ywc-dict-row');
+        const rawPos = String(item.pos || '').toLowerCase();
+        const posKey = Object.hasOwn(POS_MAP, rawPos) ? POS_MAP[rawPos] : null;
+        const posLabel = posKey ? I18n.t(posKey) : I18n.t('pos_other');
+        row.append(DOM.el('span', 'ywc-dict-pos', `${posLabel}: `), document.createTextNode(item.terms.join(', ')));
+        this.dictEl.appendChild(row);
+      });
+    } else {
+      this.dictEl.style.display = 'none';
+    }
+    this.updateSaveButton(this.callbacks.isSaved(text));
+  }
+
+  showError(text, message) {
+    this.resetCopyState();
+    this.currentTranslationText = '';
+    this.srcEl.textContent = text;
+    this.readEl.style.display = 'none';
+    this.altEl.style.display = 'none';
+    this.trEl.textContent = I18n.t('pop_failed');
+    this.dictEl.style.display = 'block';
+    this.dictEl.textContent = '';
+    message.split('\n').forEach(msg => {
+      const row = DOM.el('div', 'ywc-dict-row', msg);
+      row.style.color = 'var(--ywc-err)';
+      this.dictEl.appendChild(row);
+    });
+    this.badgeEl.textContent = I18n.t('pop_fail_badge');
+    this.updateSaveButton(this.callbacks.isSaved(text));
+  }
+
+  updateSaveButton(isSaved) {
+    this.btnSave.textContent = '⭐';
+    this.btnSave.classList.toggle('ywc-dim', !isSaved);
+  }
+
+  close() { this.resetCopyState(); this.node.classList.remove('ywc-open'); }
+  isOpen() { return this.node.classList.contains('ywc-open'); }
+}

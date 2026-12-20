@@ -1,0 +1,171 @@
+import { isCaptionJunk, YT_SELECTORS } from '../config/constants.js';
+
+/**
+ * Encapsulates all YouTube-specific DOM selectors, SPA navigation hooks,
+ * MutationObservers, caption extraction, and video playback control.
+ */
+export class YouTubeAdapter {
+  constructor(callbacks) {
+    this.callbacks = callbacks;
+    this.ac = new AbortController();
+    this.player = null;
+    this.video = null;
+    this.capBox = null;
+    this.onPlayHandler = null;
+    this.captionObserver = null;
+    this.playerObserver = null;
+    this.bootObserver = null;
+    this.bootTimeout = null;
+    this._customCaptionsActive = true;
+  }
+
+  _makeScheduler() {
+    let raf = 0;
+    return fn => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; fn(); });
+    };
+  }
+
+  _isPlayerRoute() {
+    return /^\/(watch|shorts|live|embed)\b/.test(location.pathname);
+  }
+
+  _stopBootObserver() {
+    if (this.bootObserver) { this.bootObserver.disconnect(); this.bootObserver = null; }
+    clearTimeout(this.bootTimeout);
+    this.bootTimeout = null;
+  }
+
+  _startBootObserver(schedulePlayer) {
+    if (this.bootObserver || !document.body || !this._isPlayerRoute()) return;
+    this.bootObserver = new MutationObserver(() => schedulePlayer(() => this.checkPlayer()));
+    this.bootObserver.observe(document.body, { childList: true, subtree: true });
+    clearTimeout(this.bootTimeout);
+    this.bootTimeout = setTimeout(() => this._stopBootObserver(), 15000);
+  }
+
+  _attachPlayerObserver(container, schedulePlayer) {
+    if (this.playerObserver) this.playerObserver.disconnect();
+    const el = n => (n.nodeType === 1 ? n : n.parentElement);
+    const ignore = n => {
+      const node = el(n);
+      return node && node.closest(YT_SELECTORS.IGNORE_MUTATIONS);
+    };
+    this.playerObserver = new MutationObserver(ms => {
+      if (ms.some(m => !ignore(m.target))) schedulePlayer(() => this.checkPlayer());
+    });
+    this.playerObserver.observe(container, { childList: true, subtree: true });
+  }
+
+  start() {
+    const { signal } = this.ac;
+    this._scheduleCaptions = this._makeScheduler();
+    this._schedulePlayer = this._makeScheduler();
+    this.captionObserver = new MutationObserver(() => {
+      this._scheduleCaptions(() => this.callbacks.onCaptionsChange(this.readCaptions()));
+    });
+
+    const onRouteChange = () => {
+      this._stopBootObserver();
+      this.checkPlayer();
+    };
+
+    window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
+    window.addEventListener('yt-page-data-updated', onRouteChange, { signal });
+    window.addEventListener('load', () => this.checkPlayer(), { signal });
+    this.checkPlayer();
+  }
+
+  checkPlayer() {
+    const playerContainer = document.getElementById(YT_SELECTORS.PLAYER_ID)
+      || document.querySelector(YT_SELECTORS.PLAYER_FALLBACK);
+    if (!playerContainer) {
+      this._startBootObserver(this._schedulePlayer);
+      return;
+    }
+    this._stopBootObserver();
+    if (playerContainer !== this.player) {
+      this.player = playerContainer;
+      this._attachPlayerObserver(playerContainer, this._schedulePlayer);
+    }
+    playerContainer.classList.toggle('ywc-on', Boolean(this._customCaptionsActive));
+    this.callbacks.onPlayerSync(playerContainer);
+
+    const v = playerContainer.querySelector('video');
+    if (v && v !== this.video) {
+      if (this.video && this.onPlayHandler) this.video.removeEventListener('play', this.onPlayHandler);
+      this.video = v;
+      this.onPlayHandler = () => this.callbacks.onVideoPlay();
+      v.addEventListener('play', this.onPlayHandler);
+    }
+
+    const box = playerContainer.querySelector(YT_SELECTORS.CAPTION_CONTAINER);
+    if (box !== this.capBox) {
+      this.captionObserver.disconnect();
+      this.capBox = box;
+      if (box) this.captionObserver.observe(box, { subtree: true, childList: true, characterData: true });
+      this.callbacks.onCaptionsChange(this.readCaptions());
+    }
+  }
+
+  setCustomCaptionsActive(enabled) {
+    this._customCaptionsActive = Boolean(enabled);
+    if (this.player) {
+      this.player.classList.toggle('ywc-on', this._customCaptionsActive);
+    }
+  }
+
+  readCaptions() {
+    if (!this.capBox) return [];
+    const lines = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_LINE)]
+      .map(l => l.textContent.replace(/\s+/g, ' ').trim())
+      .filter(t => t && !isCaptionJunk(t));
+    if (lines.length) return lines;
+    const segs = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_SEGMENT)]
+      .map(s => s.textContent.trim())
+      .filter(t => t && !isCaptionJunk(t));
+    return segs.length ? [segs.join(' ')] : [];
+  }
+
+  pauseIfPlaying() {
+    if (this.video && !this.video.paused) {
+      this.video.pause();
+      return true;
+    }
+    return false;
+  }
+
+  resumeVideo() {
+    if (this.video) {
+      this.video.play().catch(() => {});
+    }
+  }
+
+  getCurrentVideoUrl() {
+    let vidId = new URLSearchParams(location.search).get('v');
+    if (!vidId) {
+      const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
+      if (match) vidId = match[2];
+    }
+    return vidId
+      ? `https://youtu.be/${vidId}?t=${Math.floor(this.video?.currentTime || 0)}`
+      : `${location.origin}${location.pathname}`;
+  }
+
+  destroy() {
+    this.ac.abort();
+    this._stopBootObserver();
+    if (this.video && this.onPlayHandler) {
+      this.video.removeEventListener('play', this.onPlayHandler);
+      this.video = null;
+      this.onPlayHandler = null;
+    }
+    if (this.captionObserver) { this.captionObserver.disconnect(); this.captionObserver = null; }
+    if (this.playerObserver) { this.playerObserver.disconnect(); this.playerObserver = null; }
+    if (this.player) {
+      this.player.classList.remove('ywc-on');
+      this.player = null;
+    }
+  }
+}

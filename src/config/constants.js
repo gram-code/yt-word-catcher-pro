@@ -1,0 +1,96 @@
+export const LANGUAGES = {
+  en: { code: 'en', native: 'English',    tts: 'en-US' },
+  ru: { code: 'ru', native: 'Русский',    tts: 'ru-RU' },
+  es: { code: 'es', native: 'Español',    tts: 'es-ES' },
+  de: { code: 'de', native: 'Deutsch',    tts: 'de-DE' },
+  fr: { code: 'fr', native: 'Français',   tts: 'fr-FR' },
+  it: { code: 'it', native: 'Italiano',   tts: 'it-IT' },
+  pt: { code: 'pt', native: 'Português',  tts: 'pt-PT' },
+  pl: { code: 'pl', native: 'Polski',     tts: 'pl-PL' },
+  uk: { code: 'uk', native: 'Українська', tts: 'uk-UA' },
+  ja: { code: 'ja', native: '日本語',      tts: 'ja-JP' },
+  ko: { code: 'ko', native: '한국어',      tts: 'ko-KR' },
+  zh: { code: 'zh', native: '中文',        tts: 'zh-CN' },
+  nl: { code: 'nl', native: 'Nederlands', tts: 'nl-NL' },
+  tr: { code: 'tr', native: 'Türkçe',     tts: 'tr-TR' },
+};
+
+export const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
+export const TRANS_LANGS = Object.keys(LANGUAGES);
+
+export const FONT_PRESETS = [
+  { id: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', nameKey: 'font_sys' },
+  { id: '"Roboto", Arial, sans-serif', nameKey: 'font_roboto' },
+  { id: 'Georgia, Cambria, "Times New Roman", serif', nameKey: 'font_serif' },
+  { id: 'ui-monospace, "SF Mono", Menlo, Monaco, monospace', nameKey: 'font_mono' },
+];
+export const FONT_ALLOWLIST = new Set(FONT_PRESETS.map(f => f.id));
+
+export const THEMES = {
+  classic:  { nameKey: 'theme_classic',  subRgb: '10,10,10',    subFg: '#fff' },
+  youtube:  { nameKey: 'theme_youtube',  subRgb: '0,0,0',       subFg: '#fff' },
+  light:    { nameKey: 'theme_light',    subRgb: '255,255,255', subFg: '#0f0f0f' },
+  midnight: { nameKey: 'theme_midnight', subRgb: '0,0,0',       subFg: '#eaeaea' },
+};
+
+export const DEFAULT_CONFIG = {
+  enabled: true,
+  studyLang: 'en',
+  nativeLang: 'en',
+  uiLang: 'en',
+  theme: 'youtube',
+  ttsOrder: ['google', 'os'],
+  providerOrder: ['google', 'edge', 'deepl', 'mymemory'],
+  fontSize: 22,
+  fontFamily: '"Roboto", Arial, sans-serif',
+  bgOpacity: 85,
+  deeplKey: '',
+  bottomOffset: 70,
+  _updatedAt: 0,
+};
+
+export const PAIR_RE = /^[a-z]{2,3}-[a-z]{2,3}$/;
+export const DEEPL_KEY_RE = /^[A-Za-z0-9\-:]+$/;
+
+export const CAPTION_JUNK = [
+  /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
+  /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,
+  /klicke für einstellungen/i, /cliquez pour les paramètres/i,
+];
+export const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
+
+export const POS_MAP = {
+  'noun': 'pos_noun', 'verb': 'pos_verb', 'adjective': 'pos_adj', 'adverb': 'pos_adv',
+  'pronoun': 'pos_pron', 'preposition': 'pos_prep', 'conjunction': 'pos_conj',
+  'interjection': 'pos_interj', 'article': 'pos_article', 'numeral': 'pos_num',
+  'существительное': 'pos_noun', 'глагол': 'pos_verb', 'прилагательное': 'pos_adj',
+  'наречие': 'pos_adv', 'местоимение': 'pos_pron', 'предлог': 'pos_prep',
+  'союз': 'pos_conj', 'междометие': 'pos_interj', 'артикль': 'pos_article',
+  'числительное': 'pos_num',
+  'sustantivo': 'pos_noun', 'verbo': 'pos_verb', 'adjetivo': 'pos_adj',
+  'adverbio': 'pos_adv', 'pronombre': 'pos_pron', 'preposición': 'pos_prep',
+  'conjunción': 'pos_conj', 'interjección': 'pos_interj', 'artículo': 'pos_article',
+  'substantiv': 'pos_noun', 'adjektiv': 'pos_adj', 'pronomen': 'pos_pron',
+  'präposition': 'pos_prep', 'konjunktion': 'pos_conj', 'interjektion': 'pos_interj',
+  'artikel': 'pos_article', 'zahlwort': 'pos_num',
+  'nom': 'pos_noun', 'verbe': 'pos_verb', 'adjectif': 'pos_adj',
+  'pronom': 'pos_pron', 'préposition': 'pos_prep', 'conjonction': 'pos_conj',
+  'interjection': 'pos_interj', 'article': 'pos_article',
+  'sostantivo': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
+  'substantivo': 'pos_noun', 'adjetivo': 'pos_adj', 'advérbio': 'pos_adv',
+  '名詞': 'pos_noun', '動詞': 'pos_verb', '形容詞': 'pos_adj', '副詞': 'pos_adv',
+  '名词': 'pos_noun', '动词': 'pos_verb', '形容词': 'pos_adj', '副词': 'pos_adv',
+  '명사': 'pos_noun', '동사': 'pos_verb', '형용사': 'pos_adj', '부사': 'pos_adv',
+};
+
+// Centralized YouTube DOM selectors so player markup changes only need edits in one place.
+export const YT_SELECTORS = {
+  PLAYER_ID: 'movie_player',
+  PLAYER_FALLBACK: '.html5-video-player',
+  CAPTION_CONTAINER: '.ytp-caption-window-container',
+  CAPTION_LINE: '.caption-visual-line',
+  CAPTION_SEGMENT: '.ytp-caption-segment',
+  RIGHT_CONTROLS: '.ytp-right-controls',
+  SETTINGS_BTN: '.ytp-settings-button',
+  IGNORE_MUTATIONS: '.ytp-caption-window-container, .ywc-sub-container, .ywc-pop, .ytp-progress-bar-container, .ytp-time-display, .ytp-tooltip',
+};
