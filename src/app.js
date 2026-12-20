@@ -60,39 +60,44 @@ export class YTWordCatcherApp {
     this.registerMenuCommands();
     this._notifyIfCorruptDictionary();
 
-    this._unsubWords = this.store.subscribeWords(wordsMap => {
+    this._unsubWords = this.store.subscribeWords((wordsMap, meta) => {
       if (this.popup.isOpen() && this.currentWord) {
         this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
       }
-      if (this.activeModal instanceof VocabularyModal) {
+      if (meta?.external && this.activeModal instanceof VocabularyModal) {
         this.activeModal.syncExternalWords(wordsMap);
       }
     });
 
     this._lastUiLang = cfg.uiLang;
     this._lastStudyLang = cfg.studyLang;
-    this._unsubConfig = this.store.subscribeConfig(nextCfg => {
-      const uiChanged = this._lastUiLang !== nextCfg.uiLang;
-      const studyChanged = this._lastStudyLang !== nextCfg.studyLang;
-      this._lastUiLang = nextCfg.uiLang;
-      this._lastStudyLang = nextCfg.studyLang;
-
+    this._unsubConfig = this.store.subscribeConfig((nextCfg, meta) => {
+      if (!meta?.external) return;
       if (this.activeModal instanceof SettingsModal) return;
-      this.applyTheme(nextCfg.theme);
-      this.overlay.applyStyles(nextCfg);
-      if (!nextCfg.enabled && this.isFrozen && !this.activeModal) {
-        this.unfreeze(true);
-      }
-      this.applyEnabledVisuals(nextCfg.enabled);
-      if (studyChanged && !this.isFrozen) {
-        this.overlay.reset();
-        this._renderCaptions(this.youtube.readCaptions());
-      }
-      if (uiChanged) {
-        I18n.init(nextCfg.uiLang);
-        this.updateLocalization();
-      }
+      this._applyConfig(nextCfg);
     });
+  }
+
+  _applyConfig(cfg) {
+    const uiChanged = this._lastUiLang !== cfg.uiLang;
+    const studyChanged = this._lastStudyLang !== cfg.studyLang;
+    this._lastUiLang = cfg.uiLang;
+    this._lastStudyLang = cfg.studyLang;
+
+    this.applyTheme(cfg.theme);
+    this.overlay.applyStyles(cfg);
+    if (!cfg.enabled && this.isFrozen && !this.activeModal) {
+      this.unfreeze(true);
+    }
+    this.applyEnabledVisuals(cfg.enabled);
+    if (studyChanged && !this.isFrozen) {
+      this.overlay.reset();
+      this._renderCaptions(this.youtube.readCaptions());
+    }
+    if (uiChanged) {
+      I18n.init(cfg.uiLang);
+      this.updateLocalization();
+    }
   }
 
   _mountPlayerUi(playerContainer) {
@@ -177,21 +182,11 @@ export class YTWordCatcherApp {
       onPreviewOverlay: cfg => this.overlay.applyStyles(cfg),
       onPreviewEnabled: enabled => this.applyEnabledVisuals(enabled),
       onRevertPreview: () => {
-        const cur = this.store.getConfig();
-        this.applyTheme(cur.theme);
-        this.overlay.applyStyles(cur);
-        this.applyEnabledVisuals(cur.enabled);
+        this._applyConfig(this.store.getConfig());
       },
       onSave: nextCfg => {
-        const prevUiLang = this.store.getConfig().uiLang;
         const saved = this.store.saveConfig(nextCfg);
-        this.applyTheme(saved.theme);
-        this.overlay.applyStyles(saved);
-        this.applyEnabledVisuals(saved.enabled);
-        if (prevUiLang !== saved.uiLang) {
-          I18n.init(saved.uiLang);
-          this.updateLocalization();
-        }
+        this._applyConfig(saved);
       },
     });
   }

@@ -2,7 +2,7 @@ import {
   isPlainObject,
   readTimestamp,
   stripConfigSecrets,
-} from './config-schema.js';
+} from '../domain/schema.js';
 
 export const STORAGE_KEYS = {
   WORDS: 'ywc_words_v7',

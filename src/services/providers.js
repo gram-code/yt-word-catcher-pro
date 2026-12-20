@@ -1,5 +1,5 @@
 import { I18n } from '../i18n/i18n.js';
-import { isValidDeepLKey } from '../storage/config-schema.js';
+import { isValidDeepLKey } from '../domain/schema.js';
 import { HttpClient, HttpError } from './http-client.js';
 
 export class TranslationProvider {

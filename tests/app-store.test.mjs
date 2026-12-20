@@ -162,9 +162,15 @@ describe('AppStore & UserscriptStorageAdapter', () => {
     const mock = createMockEnv();
     const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
     let lastCfg = null;
+    let lastCfgMeta = null;
     let lastWords = null;
-    store.subscribeConfig(c => { lastCfg = c; });
-    store.subscribeWords(w => { lastWords = w; });
+    let lastWordsMeta = null;
+    store.subscribeConfig((c, meta) => { lastCfg = c; lastCfgMeta = meta; });
+    store.subscribeWords((w, meta) => { lastWords = w; lastWordsMeta = meta; });
+
+    store.saveConfig({ ...store.getConfig(), studyLang: 'de', nativeLang: 'en' });
+    assert.equal(lastCfg.studyLang, 'de');
+    assert.deepEqual(lastCfgMeta, { external: false });
 
     mock.advanceTime(1000);
     mock.emitStorageEvent(
@@ -172,6 +178,7 @@ describe('AppStore & UserscriptStorageAdapter', () => {
       JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'fr', nativeLang: 'en', _updatedAt: mock.env.now() })
     );
     assert.equal(lastCfg.studyLang, 'fr');
+    assert.deepEqual(lastCfgMeta, { external: true });
 
     mock.advanceTime(1000);
     mock.emitGmRemote(
@@ -179,6 +186,7 @@ describe('AppStore & UserscriptStorageAdapter', () => {
       JSON.stringify({ 'fr-en': [{ w: 'merci', tr: 'thanks', read: '', ctx: '', url: '', d: '2026-12-21' }] })
     );
     assert.equal(lastWords['fr-en'][0].w, 'merci');
+    assert.deepEqual(lastWordsMeta, { external: true });
 
     store.destroy();
     assert.equal(mock.listenerCount(), 0);

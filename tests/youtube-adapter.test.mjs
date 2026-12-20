@@ -1,0 +1,62 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { YouTubeAdapter } from '../src/youtube/youtube-adapter.js';
+
+describe('YouTubeAdapter', () => {
+  it('builds clean timestamp URLs for watch, shorts, live, embed, and strips tracking params on fallback', () => {
+    const savedLocation = globalThis.location;
+    try {
+      const yt = new YouTubeAdapter({ onPlayerSync() {}, onCaptionsChange() {}, onVideoPlay() {} });
+      yt.video = { currentTime: 93.8 };
+
+      globalThis.location = { origin: 'https://www.youtube.com', pathname: '/watch', search: '?v=dQw4w9WgXcQ&list=PL123&si=track' };
+      assert.equal(yt.getCurrentVideoUrl(), 'https://youtu.be/dQw4w9WgXcQ?t=93');
+
+      globalThis.location = { origin: 'https://www.youtube.com', pathname: '/shorts/AbCdEf12345', search: '' };
+      assert.equal(yt.getCurrentVideoUrl(), 'https://youtu.be/AbCdEf12345?t=93');
+
+      globalThis.location = { origin: 'https://www.youtube.com', pathname: '/live/ZyXwVu98765', search: '?feature=share' };
+      assert.equal(yt.getCurrentVideoUrl(), 'https://youtu.be/ZyXwVu98765?t=93');
+
+      globalThis.location = { origin: 'https://www.youtube.com', pathname: '/@channel', search: '?si=secret_tracking' };
+      assert.equal(yt.getCurrentVideoUrl(), 'https://www.youtube.com/@channel');
+    } finally {
+      if (savedLocation === undefined) delete globalThis.location;
+      else globalThis.location = savedLocation;
+    }
+  });
+
+  it('extracts caption lines and filters YouTube auto-generated junk notices', () => {
+    const yt = new YouTubeAdapter({ onPlayerSync() {}, onCaptionsChange() {}, onVideoPlay() {} });
+
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.caption-visual-line') {
+          return [
+            { textContent: 'English (auto-generated)' },
+            { textContent: '  Hello   world  ' },
+            { textContent: 'Click for settings' },
+            { textContent: 'Second line' },
+          ];
+        }
+        return [];
+      },
+    };
+    assert.deepEqual(yt.readCaptions(), ['Hello world', 'Second line']);
+
+    // Falls back to .ytp-caption-segment when .caption-visual-line is absent
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.ytp-caption-segment') {
+          return [
+            { textContent: 'субтитры созданы автоматически' },
+            { textContent: 'Привет' },
+            { textContent: 'мир' },
+          ];
+        }
+        return [];
+      },
+    };
+    assert.deepEqual(yt.readCaptions(), ['Привет мир']);
+  });
+});

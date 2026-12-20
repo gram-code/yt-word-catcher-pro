@@ -8,7 +8,7 @@ import {
   isValidDeepLKey,
   sanitizeConfig,
   stripConfigSecrets,
-} from '../src/storage/config-schema.js';
+} from '../src/domain/schema.js';
 
 describe('config-schema', () => {
   it('validates DeepL keys and rejects control characters or spaces', () => {

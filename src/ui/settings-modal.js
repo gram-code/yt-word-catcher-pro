@@ -10,7 +10,7 @@ import {
   isValidDeepLKey,
   sanitizeConfig,
   sanitizeTtsOrder,
-} from '../storage/config-schema.js';
+} from '../domain/schema.js';
 import { DOM } from '../utils/dom.js';
 import { BaseModal } from './base-modal.js';
 

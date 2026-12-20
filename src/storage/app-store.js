@@ -7,7 +7,7 @@ import {
   isValidWord,
   pairKey,
   sanitizeConfig,
-} from './config-schema.js';
+} from '../domain/schema.js';
 import { UserscriptStorageAdapter } from './storage-adapter.js';
 
 /**
@@ -29,11 +29,11 @@ export class AppStore {
     this._unsubscribeExternal = this.adapter.subscribe({
       onExternalConfig: () => {
         this._config = this.reloadConfig();
-        this._emitConfig();
+        this._emitConfig({ external: true });
       },
       onExternalWords: () => {
         this._wordsMap = this.reloadWords();
-        this._emitWords();
+        this._emitWords({ external: true });
       },
     });
   }
@@ -94,7 +94,7 @@ export class AppStore {
     const clean = sanitizeConfig(nextCfg);
     const saved = this.adapter.writeConfig(clean, { bumpTimestamp: true });
     this._config = saved;
-    this._emitConfig();
+    this._emitConfig({ external: false });
     return saved;
   }
 
@@ -127,7 +127,7 @@ export class AppStore {
     freshMap[pair] = list;
     this.adapter.writeWordsMap(freshMap);
     this._wordsMap = freshMap;
-    this._emitWords();
+    this._emitWords({ external: false });
   }
 
   toggleWord(word, tr, read, ctx, url, pair) {
@@ -193,12 +193,12 @@ export class AppStore {
     return () => this._wordsListeners.delete(listener);
   }
 
-  _emitConfig() {
-    this._configListeners.forEach(fn => { try { fn(this._config); } catch {} });
+  _emitConfig(meta = { external: false }) {
+    this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
   }
 
-  _emitWords() {
-    this._wordsListeners.forEach(fn => { try { fn(this._wordsMap); } catch {} });
+  _emitWords(meta = { external: false }) {
+    this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
   }
 
   destroy() {

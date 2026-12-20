@@ -106,4 +106,35 @@ describe('HttpClient & TranslationManager', () => {
     assert.equal(requests[1].url, 'https://api.deepl.com/v2/translate');
     assert.ok(requests[1].data.includes('target_lang=EN-US'));
   });
+
+  it('handles MyMemory HTTP 200 error payloads and quota warnings cleanly', async () => {
+    let mode = 'statusError';
+    const client = new HttpClient(opts => {
+      queueMicrotask(() => {
+        if (mode === 'statusError') {
+          opts.onload({ status: 200, responseText: JSON.stringify({ responseStatus: 403, responseDetails: 'INVALID LANGUAGE' }) });
+        } else if (mode === 'quotaFlag') {
+          opts.onload({ status: 200, responseText: JSON.stringify({ responseStatus: 200, quotaFinished: true, responseData: { translatedText: 'x' } }) });
+        } else if (mode === 'quotaBanner') {
+          opts.onload({ status: 200, responseText: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }) });
+        } else {
+          opts.onload({ status: 200, responseText: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'мир' } }) });
+        }
+      });
+      return { abort() {} };
+    });
+
+    const tm = new TranslationManager(client, k => k);
+    const mm = tm.getProvider('mymemory');
+    const cfg = { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' };
+
+    await assert.rejects(mm.translate('world', cfg), /INVALID LANGUAGE/);
+    mode = 'quotaFlag';
+    await assert.rejects(mm.translate('world', cfg), /err_quota/);
+    mode = 'quotaBanner';
+    await assert.rejects(mm.translate('world', cfg), /err_quota/);
+    mode = 'ok';
+    const ok = await mm.translate('world', cfg);
+    assert.equal(ok.main, 'мир');
+  });
 });

@@ -1,6 +1,6 @@
 import { PAIR_RE } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
-import { isValidWord } from '../storage/config-schema.js';
+import { isValidWord } from '../domain/schema.js';
 import { AnkiExporter } from '../utils/anki-exporter.js';
 import { DOM } from '../utils/dom.js';
 import { BaseModal } from './base-modal.js';

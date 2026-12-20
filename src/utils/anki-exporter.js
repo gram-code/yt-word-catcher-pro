@@ -1,7 +1,7 @@
 import { PAIR_RE } from '../config/constants.js';
 import { DOM } from './dom.js';
 import { ZipWriter } from './zip-writer.js';
-import { isValidWord } from '../storage/config-schema.js';
+import { isValidWord } from '../domain/schema.js';
 
 export class AnkiExporter {
   static entryToLine(x, videoLinkLabel) {

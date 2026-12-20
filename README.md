@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-10.0-blue" alt="Version 10.0" height="20" />
+  <img src="https://img.shields.io/badge/version-10.1-blue" alt="Version 10.1" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
@@ -102,9 +102,10 @@ The project uses native ES modules with **zero npm dependencies** (requires Node
 src/
 ├── meta.user.js              # Userscript metadata banner
 ├── config/constants.js       # Languages, themes, font allowlist, YouTube selectors
+├── domain/schema.js          # Pure config validation, migrations, secret stripping
 ├── i18n/                     # 5 locale dictionaries (en, ru, es, de, fr) + I18n
 ├── utils/                    # DOM helpers, ZipWriter (UTF-8 + CRC32), AnkiExporter
-├── storage/                  # config-schema, UserscriptStorageAdapter (GM + LS), AppStore
+├── storage/                  # UserscriptStorageAdapter (GM + LS), cached AppStore
 ├── services/                 # HttpClient (AbortSignal + anonymous), providers, TtsService
 ├── ui/                       # Styles, closed Shadow DOM modals/toasts, overlay, popup, player bar
 ├── youtube/youtube-adapter.js # YouTube DOM observers, SPA navigation, caption extraction

@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        10.0
+// @version        10.1
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -701,7 +701,7 @@
     }
   }
 
-  // --- src/storage/config-schema.js ---
+  // --- src/domain/schema.js ---
 
   function readTimestamp(raw) {
     const n = Number(raw);
@@ -1625,11 +1625,11 @@
       this._unsubscribeExternal = this.adapter.subscribe({
         onExternalConfig: () => {
           this._config = this.reloadConfig();
-          this._emitConfig();
+          this._emitConfig({ external: true });
         },
         onExternalWords: () => {
           this._wordsMap = this.reloadWords();
-          this._emitWords();
+          this._emitWords({ external: true });
         },
       });
     }
@@ -1690,7 +1690,7 @@
       const clean = sanitizeConfig(nextCfg);
       const saved = this.adapter.writeConfig(clean, { bumpTimestamp: true });
       this._config = saved;
-      this._emitConfig();
+      this._emitConfig({ external: false });
       return saved;
     }
 
@@ -1723,7 +1723,7 @@
       freshMap[pair] = list;
       this.adapter.writeWordsMap(freshMap);
       this._wordsMap = freshMap;
-      this._emitWords();
+      this._emitWords({ external: false });
     }
 
     toggleWord(word, tr, read, ctx, url, pair) {
@@ -1789,12 +1789,12 @@
       return () => this._wordsListeners.delete(listener);
     }
 
-    _emitConfig() {
-      this._configListeners.forEach(fn => { try { fn(this._config); } catch {} });
+    _emitConfig(meta = { external: false }) {
+      this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
     }
 
-    _emitWords() {
-      this._wordsListeners.forEach(fn => { try { fn(this._wordsMap); } catch {} });
+    _emitWords(meta = { external: false }) {
+      this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
     }
 
     destroy() {
@@ -3517,39 +3517,44 @@
       this.registerMenuCommands();
       this._notifyIfCorruptDictionary();
 
-      this._unsubWords = this.store.subscribeWords(wordsMap => {
+      this._unsubWords = this.store.subscribeWords((wordsMap, meta) => {
         if (this.popup.isOpen() && this.currentWord) {
           this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
         }
-        if (this.activeModal instanceof VocabularyModal) {
+        if (meta?.external && this.activeModal instanceof VocabularyModal) {
           this.activeModal.syncExternalWords(wordsMap);
         }
       });
 
       this._lastUiLang = cfg.uiLang;
       this._lastStudyLang = cfg.studyLang;
-      this._unsubConfig = this.store.subscribeConfig(nextCfg => {
-        const uiChanged = this._lastUiLang !== nextCfg.uiLang;
-        const studyChanged = this._lastStudyLang !== nextCfg.studyLang;
-        this._lastUiLang = nextCfg.uiLang;
-        this._lastStudyLang = nextCfg.studyLang;
-
+      this._unsubConfig = this.store.subscribeConfig((nextCfg, meta) => {
+        if (!meta?.external) return;
         if (this.activeModal instanceof SettingsModal) return;
-        this.applyTheme(nextCfg.theme);
-        this.overlay.applyStyles(nextCfg);
-        if (!nextCfg.enabled && this.isFrozen && !this.activeModal) {
-          this.unfreeze(true);
-        }
-        this.applyEnabledVisuals(nextCfg.enabled);
-        if (studyChanged && !this.isFrozen) {
-          this.overlay.reset();
-          this._renderCaptions(this.youtube.readCaptions());
-        }
-        if (uiChanged) {
-          I18n.init(nextCfg.uiLang);
-          this.updateLocalization();
-        }
+        this._applyConfig(nextCfg);
       });
+    }
+
+    _applyConfig(cfg) {
+      const uiChanged = this._lastUiLang !== cfg.uiLang;
+      const studyChanged = this._lastStudyLang !== cfg.studyLang;
+      this._lastUiLang = cfg.uiLang;
+      this._lastStudyLang = cfg.studyLang;
+
+      this.applyTheme(cfg.theme);
+      this.overlay.applyStyles(cfg);
+      if (!cfg.enabled && this.isFrozen && !this.activeModal) {
+        this.unfreeze(true);
+      }
+      this.applyEnabledVisuals(cfg.enabled);
+      if (studyChanged && !this.isFrozen) {
+        this.overlay.reset();
+        this._renderCaptions(this.youtube.readCaptions());
+      }
+      if (uiChanged) {
+        I18n.init(cfg.uiLang);
+        this.updateLocalization();
+      }
     }
 
     _mountPlayerUi(playerContainer) {
@@ -3634,21 +3639,11 @@
         onPreviewOverlay: cfg => this.overlay.applyStyles(cfg),
         onPreviewEnabled: enabled => this.applyEnabledVisuals(enabled),
         onRevertPreview: () => {
-          const cur = this.store.getConfig();
-          this.applyTheme(cur.theme);
-          this.overlay.applyStyles(cur);
-          this.applyEnabledVisuals(cur.enabled);
+          this._applyConfig(this.store.getConfig());
         },
         onSave: nextCfg => {
-          const prevUiLang = this.store.getConfig().uiLang;
           const saved = this.store.saveConfig(nextCfg);
-          this.applyTheme(saved.theme);
-          this.overlay.applyStyles(saved);
-          this.applyEnabledVisuals(saved.enabled);
-          if (prevUiLang !== saved.uiLang) {
-            I18n.init(saved.uiLang);
-            this.updateLocalization();
-          }
+          this._applyConfig(saved);
         },
       });
     }
