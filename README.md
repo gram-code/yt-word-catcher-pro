@@ -16,7 +16,7 @@ A 100% free, open-source interactive YouTube subtitle translator and vocabulary 
 
 ## About This Project (Vibe-Coded Disclaimer)
 
-This project was **vibe-coded with AI** — iteratively built and refined using AI coding assistants, followed by a manual security audit, reliability hardening, and code cleanup.
+This project was **vibe-coded with AI** — iteratively built, audited for security, hardened, and cleaned up with AI coding assistants.
 
 Why you can still inspect and trust it:
 - **Single readable file:** No build step, no minification, no obfuscation, and zero third-party runtime libraries.
