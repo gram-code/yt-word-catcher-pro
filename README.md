@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-9.2-blue" alt="Version 9.2" height="20" />
+  <img src="https://img.shields.io/badge/version-9.3-blue" alt="Version 9.3" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
@@ -78,7 +78,7 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 
 ### Local Storage & API Key Security
 
-- **Userscript manager storage:** Your saved vocabulary, preferences, and optional DeepL API key are stored in your userscript manager's storage (`GM_getValue` / `GM_setValue`), not sent to any author-controlled server. (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
+- **Userscript manager storage + `localStorage` fallback:** Your saved vocabulary, preferences, and optional DeepL API key are stored locally in your userscript manager's storage (`GM_getValue` / `GM_setValue`), never sent to any author-controlled server. Non-sensitive preferences (languages, theme, typography, provider order) and saved vocabulary are also mirrored to `youtube.com` `localStorage` as a resilience fallback for browsers where userscript storage can reset on reload or update (such as Tampermonkey on Safari). **Your DeepL API key is never written to `localStorage`** and stays strictly inside userscript manager storage. (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
 - **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL API key field) and toast notifications are rendered inside a `closed` Shadow DOM to keep them isolated from YouTube's Light DOM.
 - **No cookie forwarding:** Every outbound request uses `anonymous: true` so browser cookies are never leaked to external translation or TTS endpoints.
 - **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public translation database. MyMemory cannot currently be disabled, so placing reliable providers (or a personal DeepL API key) ahead of it reduces the chance of falling back to MyMemory.
