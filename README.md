@@ -10,8 +10,6 @@
 
 A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder as a single, zero-dependency userscript. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, and export decks to Anki.
 
-<!-- Add screenshots or a short demo GIF here before publishing -->
-
 ---
 
 ## About This Project (Vibe-Coded Disclaimer)
@@ -20,7 +18,7 @@ This project was **vibe-coded with AI** — iteratively built, audited for secur
 
 Why you can still inspect and trust it:
 - **Single readable file:** No build step, no minification, no obfuscation, and zero third-party runtime libraries.
-- **Easy to audit:** You can read the entire [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) file in a few minutes before installing it.
+- **Inspectable source:** You can inspect the full source of [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) directly before installing it.
 - **Contributions welcome:** Bug reports, edge-case fixes, translations, and pull requests are always appreciated.
 
 ---
@@ -30,7 +28,7 @@ Why you can still inspect and trust it:
 - **Click & Phrase Selection in Subtitles:** Click any single word or drag across multiple tokens to translate phrases while automatically pausing the video (and resuming when closed).
 - **Smart CJK Tokenization:** Uses the browser's native `Intl.Segmenter` API for word-level segmentation in Japanese (`ja`), Chinese (`zh`), and Korean (`ko`).
 - **4 Translation Engines with Automatic Fallback:** Reorderable priority queue with automatic failover across **Google Translate**, **Microsoft Bing (Edge)**, **DeepL** (Free & Pro API key), and **MyMemory**.
-- **Text-to-Speech (TTS):** Configurable priority between **Google Cloud Voice** (online streaming with MP3 payload verification) and the **System Speech Synthesizer** (offline).
+- **Text-to-Speech (TTS):** Configurable priority between **Google Translate TTS** (online MP3 streaming with header verification) and the **System Speech Synthesizer** (offline).
 - **Per-Language-Pair Dictionaries:** Automatically organizes saved words by learning/native language pair (e.g., `EN → RU`, `JA → EN`) with context sentences and video timestamps.
 - **Built-in Flashcards:** Simple card review mode with keyboard shortcuts (`Space`/`Enter` to flip, `←`/`→` or `A`/`D` to navigate), one-click replay at the exact video moment, and per-card deletion.
 - **Anki Export (`.txt` & `.zip`):** Export the active language pair as an Anki-ready tab-separated `.txt` file (`#separator:tab`, `#html:true`) or back up all pairs at once into a UTF-8 `.zip` archive.
@@ -62,7 +60,7 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 | --- | --- | --- | --- |
 | `translate.googleapis.com` | Google Translate | Selected text, source/target language codes | Translation, dictionary entries, transliteration |
 | `translate.google.com` | Google TTS | Selected text (≤ 200 chars), language code | Audio pronunciation (MP3) |
-| `edge.microsoft.com` | Microsoft Edge Auth | None (GET request) | Fetches short-lived bearer token for Bing Translate |
+| `edge.microsoft.com` | Microsoft Edge Auth | No user text (GET request) | Fetches short-lived bearer token for Bing Translate |
 | `api-edge.cognitive.microsofttranslator.com` | Microsoft Bing Translator | Selected text, source/target language codes, bearer token | Translation |
 | `api.mymemory.translated.net` | MyMemory | Selected text, language pair | Fallback translation |
 | `api-free.deepl.com` | DeepL API Free | Selected text, language codes, your DeepL Free key | Translation (only if you enter a `:fx` key) |
@@ -70,16 +68,16 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 
 ### Local Storage & API Key Security
 
-- **Local-only storage:** Your saved vocabulary, preferences, and optional DeepL API key are stored exclusively inside your userscript manager's local storage (`GM_getValue` / `GM_setValue`).
-- **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL API key field) and toast notifications are rendered inside a `closed` Shadow DOM so scripts running on `youtube.com` cannot inspect the key input.
+- **Userscript manager storage:** Your saved vocabulary, preferences, and optional DeepL API key are stored in your userscript manager's storage (`GM_getValue` / `GM_setValue`), not sent to any author-controlled server. (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
+- **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL API key field) and toast notifications are rendered inside a `closed` Shadow DOM to keep them isolated from YouTube's Light DOM.
 - **No cookie forwarding:** Every outbound request uses `anonymous: true` so browser cookies are never leaked to external translation or TTS endpoints.
-- **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public translation database. If you prefer not to use MyMemory, place Google, MS Bing, or DeepL ahead of it (or configure a personal DeepL API key).
+- **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public translation database. MyMemory cannot currently be disabled, so placing reliable providers (or a personal DeepL API key) ahead of it reduces the chance of falling back to MyMemory.
 
 ---
 
 ## Known Limitations
 
-- **Unofficial endpoints (Google & MS Bing):** Both Google Translate and Microsoft Edge/Bing rely on unofficial web endpoints and may occasionally rate-limit or temporarily block requests. For the highest stability and accuracy, configure a free personal [DeepL API Free](https://www.deepl.com/pro-api) key.
+- **Unofficial endpoints (Google & MS Bing):** Google Translate, Google Translate TTS, and Microsoft Edge/Bing rely on unofficial web endpoints and may occasionally rate-limit or temporarily block requests. For the highest translation stability and accuracy, configure a free personal [DeepL API Free](https://www.deepl.com/pro-api) key.
 - **Desktop YouTube only:** Built for desktop `www.youtube.com` / `youtube.com`. Mobile YouTube (`m.youtube.com`) and Shorts players with non-standard caption containers are not supported.
 - **No built-in SRS algorithm:** The included flashcards provide a simple shuffled review mode rather than a Spaced Repetition System (SRS). For full spaced repetition scheduling, export your decks to [Anki](https://apps.ankiweb.net/) using the built-in `.txt` or `.zip` export.
 - **Browser storage volatility:** Userscript storage can be cleared if you uninstall your userscript manager or reset browser profiles. Back up your vocabulary regularly via **Export All Decks (.zip)**.
