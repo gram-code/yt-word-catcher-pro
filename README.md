@@ -46,7 +46,17 @@ Why you can still inspect and trust it:
    - **From GreasyFork (Recommended):** Install directly from [GreasyFork](https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro).
    - **From GitHub:** Open [`yt-word-catcher-pro.user.js`](https://raw.githubusercontent.com/gram-code/yt-word-catcher-pro/main/yt-word-catcher-pro.user.js) — your userscript manager will prompt you to install it.
    - **Manual:** Copy the contents of [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) into a new script in Tampermonkey or Violentmonkey and save.
-3. Open any YouTube video with captions enabled (`CC`), click a word in the subtitles, or click the book icon in the YouTube player bar to open your Vocabulary & Settings.
+3. Open (or reload) any YouTube video with captions enabled (`CC`), click a word in the subtitles, or click the book icon in the YouTube player bar to open your Vocabulary & Settings.
+
+> [!IMPORTANT]
+> **Required browser permissions (otherwise the script will not run):**
+> - **Chrome / Edge / Brave / Chromium-based (Manifest V3):**
+>   - **Chromium 138+:** Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) → click **Details** on Tampermonkey / Violentmonkey → enable **Allow User Scripts**.
+>   - **Chromium 120–137:** Open `chrome://extensions` → enable **Developer mode** (top-right toggle).
+> - **Safari (macOS):** Enable the userscript manager in **Safari → Settings → Extensions** and allow it on `youtube.com` (**Always Allow**).
+> - **Firefox:** Works out of the box — no extra browser toggle required.
+>
+> Reload any already-open YouTube tabs after changing extension permissions.
 
 ---
 
