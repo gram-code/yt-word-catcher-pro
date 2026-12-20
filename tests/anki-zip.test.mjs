@@ -62,6 +62,35 @@ describe('AnkiExporter & ZipWriter', () => {
     assert.ok(text.includes('anki-en-ru.txt'));
   });
 
+  it('respects studyLang for word boundaries, CJK substrings, and Turkish case in Anki export and backup ZIP', async () => {
+    const enLine = AnkiExporter.entryToLine({
+      w: 'is',
+      tr: 'есть',
+      read: '',
+      ctx: 'This is an island',
+      url: '',
+    }, 'Video', 'en');
+    assert.ok(enLine.includes('<i>This <b>is</b> an island</i>'));
+
+    const jaLine = AnkiExporter.entryToLine({
+      w: '猫',
+      tr: 'cat',
+      read: 'neko',
+      ctx: '今日は猫が好きです',
+      url: '',
+    }, 'Video', 'ja');
+    assert.ok(jaLine.includes('<i>今日は<b>猫</b>が好きです</i>'));
+
+    const { blob, totalCount } = AnkiExporter.buildBackupZip({
+      'tr-en': [{ w: 'istanbul', tr: 'Istanbul', read: '', ctx: 'İstanbul çok güzel', url: '' }],
+      'en-ru': [{ w: 'is', tr: 'является', read: '', ctx: 'This is an island', url: '' }],
+    }, 'Video');
+    assert.equal(totalCount, 2);
+    const text = new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()));
+    assert.ok(text.includes('<b>İstanbul</b> çok güzel'));
+    assert.ok(text.includes('This <b>is</b> an island'));
+  });
+
   it('computes standard IEEE CRC32', () => {
     const crc = ZipWriter.crc32(new TextEncoder().encode('123456789'));
     assert.equal(crc, 0xcbf43926);

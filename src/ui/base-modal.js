@@ -54,7 +54,7 @@ export class BaseModal {
     });
 
     window.addEventListener('keydown', this.keyHandler, true);
-    this.onNavigateHandler = () => this.close();
+    this.onNavigateHandler = () => this.close({ handoff: false, resumeVideo: false });
     window.addEventListener('yt-navigate-finish', this.onNavigateHandler, { once: true });
 
     this.mountTo = target => {
@@ -102,8 +102,11 @@ export class BaseModal {
     }
   }
 
-  close(handoff = false) {
+  close(opts = {}) {
     if (this.isClosed) return;
+    const { handoff = false, resumeVideo = true } = typeof opts === 'boolean'
+      ? { handoff: opts, resumeVideo: !opts }
+      : (opts || {});
     this.isClosed = true;
     if (this.prevBodyOverflow !== undefined) {
       document.body.style.overflow = this.prevBodyOverflow;
@@ -113,6 +116,6 @@ export class BaseModal {
     document.removeEventListener('fullscreenchange', this.onFullscreenHandler);
     if (this.domObserver) { this.domObserver.disconnect(); this.domObserver = null; }
     if (this.host.isConnected) this.host.remove();
-    this._lifecycle.onClose?.(this, handoff);
+    this._lifecycle.onClose?.(this, { handoff, resumeVideo });
   }
 }

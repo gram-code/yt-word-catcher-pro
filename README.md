@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-10.2-blue" alt="Version 10.2" height="20" />
+  <img src="https://img.shields.io/badge/version-10.3-blue" alt="Version 10.3" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
@@ -94,6 +94,7 @@ This userscript collects **no analytics or telemetry** and never sends your cook
   - **Transliteration (Romaji / Pinyin / Romanization):** Provided only by Google Translate (not available when DeepL or MS Bing is the active responder). For Japanese, Google returns Romaji rather than Furigana/Hiragana.
   - **Word segmentation:** Uses the browser's native `Intl.Segmenter` without heavy morphological dictionaries. In Japanese, inflected verb/adjective endings may split from stems (drag-select to translate the full word/phrase); in Korean, tokens keep attached particles/endings as distinct dictionary entries.
   - **Chinese variant:** Configured for Simplified Chinese (`zh-CN` / `zh-Hans`). Traditional Chinese captions are understood on input, while translations to Chinese and TTS output Simplified Chinese / Mandarin.
+- **Portuguese variant:** Uses European Portuguese (`pt-PT`) by default for DeepL translations and TTS voices.
 - **Browser storage volatility:** Userscript storage can be cleared if you uninstall your userscript manager or reset browser profiles. Back up your vocabulary regularly via **Export All Decks (.zip)**.
 
 ---

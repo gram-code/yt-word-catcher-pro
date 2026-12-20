@@ -92,4 +92,66 @@ describe('YouTubeAdapter', () => {
     yt.setStudyLang('ko');
     assert.deepEqual(yt.readCaptions(), ['오늘 날씨가']);
   });
+
+  it('strips >> / >>> speaker markers in both .caption-visual-line and .ytp-caption-segment and collapses CJK gaps in visual lines', () => {
+    const yt = new YouTubeAdapter({ onPlayerSync() {}, onCaptionsChange() {}, onVideoPlay() {} });
+
+    // Primary path: .caption-visual-line with >>, >>>, inline >>, standalone >>
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.caption-visual-line') {
+          return [
+            { textContent: '>>' },
+            { textContent: '>> Hello everyone' },
+            { textContent: 'Yes. >> What about you? >>>' },
+            { textContent: '   >>>   ' },
+          ];
+        }
+        return [];
+      },
+    };
+    assert.deepEqual(yt.readCaptions('en'), ['Hello everyone', 'Yes. What about you?']);
+
+    // Fallback path: .ytp-caption-segment with >> markers
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.ytp-caption-segment') {
+          return [
+            { textContent: '>>' },
+            { textContent: '>> First' },
+            { textContent: 'speaker.' },
+            { textContent: '>> Second' },
+            { textContent: '>>>' },
+          ];
+        }
+        return [];
+      },
+    };
+    assert.deepEqual(yt.readCaptions('en'), ['First speaker. Second']);
+
+    // Standalone >> only returns empty array
+    yt.capBox = {
+      querySelectorAll: sel => (sel === '.caption-visual-line' || sel === '.ytp-caption-segment' ? [{ textContent: '>>' }] : []),
+    };
+    assert.deepEqual(yt.readCaptions('en'), []);
+
+    // Primary .caption-visual-line collapses artificial ASR CJK spaces for ja and zh
+    yt.capBox = {
+      querySelectorAll: sel => (
+        sel === '.caption-visual-line'
+          ? [{ textContent: '>> 今日 は 良い 天気' }]
+          : []
+      ),
+    };
+    assert.deepEqual(yt.readCaptions('ja'), ['今日は良い天気']);
+
+    yt.capBox = {
+      querySelectorAll: sel => (
+        sel === '.caption-visual-line'
+          ? [{ textContent: '>> 我 们 学习 CPU 架构' }]
+          : []
+      ),
+    };
+    assert.deepEqual(yt.readCaptions('zh'), ['我们学习 CPU 架构']);
+  });
 });

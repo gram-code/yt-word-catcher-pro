@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_CONFIG } from '../src/config/constants.js';
 import { AppStore } from '../src/storage/app-store.js';
-import { LS_STORAGE_KEYS, STORAGE_KEYS, UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
+import { LS_STORAGE_KEYS, MAX_LS_VALUE_LENGTH, STORAGE_KEYS, UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
 
 function createMockEnv({ gm = {}, ls = {}, nowStart = 1_700_000_000_000 } = {}) {
   let gmStore = { ...gm };
@@ -218,5 +218,62 @@ describe('AppStore & UserscriptStorageAdapter', () => {
     const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
     assert.equal(store.getConfig().studyLang, 'ja');
     store.destroy();
+  });
+
+  it('normalizes Turkish case (İ/I) and Unicode NFC/NFD without duplicates and rejects empty words in toggleWord', () => {
+    const mock = createMockEnv();
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+
+    // Empty / whitespace word guard
+    assert.equal(store.toggleWord('', 'empty', '', '', '', 'en-ru'), false);
+    assert.equal(store.toggleWord('   \t\n ', 'empty', '', '', '', 'en-ru'), false);
+    assert.equal(store.getWords('en-ru').length, 0);
+
+    // Turkish dotted/dotless I matching
+    assert.equal(store.toggleWord('İstanbul', 'Istanbul', '', 'İstanbul güzel', '', 'tr-en'), true);
+    assert.equal(store.hasWord('istanbul', 'tr-en'), true);
+    assert.equal(store.enrichSavedWord('istanbul', 'tr-en', { tr: 'ignored', read: 'is-tan-bul' }), true);
+    assert.equal(store.getWords('tr-en')[0].read, 'is-tan-bul');
+    assert.equal(store.toggleWord('istanbul', 'Istanbul', '', '', '', 'tr-en'), false);
+    assert.equal(store.getWords('tr-en').length, 0);
+
+    assert.equal(store.toggleWord('IŞIK', 'light', '', '', '', 'tr-en'), true);
+    assert.equal(store.hasWord('ışık', 'tr-en'), true);
+    store.deleteWord('ışık', 'tr-en');
+    assert.equal(store.getWords('tr-en').length, 0);
+
+    // Unicode NFD vs NFC (Latin accent & Korean Hangul)
+    assert.equal(store.toggleWord('cafe\u0301', 'coffee', '', '', '', 'fr-en'), true);
+    assert.equal(store.getWords('fr-en')[0].w, 'café');
+    assert.equal(store.hasWord('café', 'fr-en'), true);
+    assert.equal(store.toggleWord('café', 'coffee', '', '', '', 'fr-en'), false);
+    assert.equal(store.getWords('fr-en').length, 0);
+
+    assert.equal(store.toggleWord('\u1100\u1161', 'go', '', '', '', 'ko-en'), true);
+    assert.equal(store.getWords('ko-en')[0].w, '가');
+    assert.equal(store.hasWord('가', 'ko-en'), true);
+    store.destroy();
+  });
+
+  it('rejects oversized localStorage payloads before calling JSON.parse', () => {
+    const oversized = '"' + 'a'.repeat(MAX_LS_VALUE_LENGTH) + '"';
+    assert.ok(oversized.length > MAX_LS_VALUE_LENGTH);
+    const mock = createMockEnv({
+      ls: { [LS_STORAGE_KEYS.WORDS]: oversized },
+    });
+    const adapter = new UserscriptStorageAdapter(mock.env);
+
+    const origParse = JSON.parse;
+    let parseCalls = 0;
+    JSON.parse = (...args) => {
+      parseCalls++;
+      return origParse(...args);
+    };
+    try {
+      assert.equal(adapter._lsGet(LS_STORAGE_KEYS.WORDS), null);
+      assert.equal(parseCalls, 0);
+    } finally {
+      JSON.parse = origParse;
+    }
   });
 });

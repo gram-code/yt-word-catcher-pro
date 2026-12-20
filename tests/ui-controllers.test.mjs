@@ -1,0 +1,412 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CONFIG } from '../src/config/constants.js';
+import { YTWordCatcherApp } from '../src/app.js';
+import { AppStore } from '../src/storage/app-store.js';
+import { UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
+import { BaseModal } from '../src/ui/base-modal.js';
+import { SettingsModal } from '../src/ui/settings-modal.js';
+import { SubtitleSelectionController } from '../src/ui/subtitle-selection.js';
+import { VocabularyModal } from '../src/ui/vocabulary-modal.js';
+
+function createDomEnv() {
+  const winListeners = new Map();
+  const docListeners = new Map();
+
+  function addListener(map, type, fn, opts) {
+    if (!map.has(type)) map.set(type, new Set());
+    const entry = { fn, once: Boolean(opts && opts.once) };
+    map.get(type).add(entry);
+    if (opts && opts.signal) {
+      opts.signal.addEventListener('abort', () => map.get(type)?.delete(entry), { once: true });
+    }
+  }
+  function removeListener(map, type, fn) {
+    const set = map.get(type);
+    if (!set) return;
+    for (const entry of set) {
+      if (entry.fn === fn) set.delete(entry);
+    }
+  }
+  function dispatch(map, type, event = {}) {
+    const set = map.get(type);
+    if (!set) return;
+    for (const entry of [...set]) {
+      if (entry.once) set.delete(entry);
+      entry.fn(event);
+    }
+  }
+
+  class MockElement {
+    constructor(tag, nodeType = 1) {
+      this.tagName = tag.toUpperCase();
+      this.nodeType = nodeType;
+      this.children = [];
+      this.childNodes = this.children;
+      this.style = {};
+      this.attrs = {};
+      this._cls = new Set();
+      this._listeners = new Map();
+      this.parentNode = null;
+      this.parentElement = null;
+      this._text = '';
+      this.data = '';
+      this.classList = {
+        add: (...cs) => cs.forEach(c => this._cls.add(c)),
+        remove: (...cs) => cs.forEach(c => this._cls.delete(c)),
+        toggle: (c, f) => (f === undefined ? (this._cls.has(c) ? this._cls.delete(c) : this._cls.add(c)) : (f ? this._cls.add(c) : this._cls.delete(c))),
+        contains: c => this._cls.has(c),
+      };
+    }
+    get className() { return [...this._cls].join(' '); }
+    set className(v) { this._cls = new Set(String(v || '').split(/\s+/).filter(Boolean)); }
+    get isConnected() { return Boolean(this.parentNode); }
+    get firstChild() { return this.children[0] || null; }
+    get lastChild() { return this.children[this.children.length - 1] || null; }
+    get textContent() {
+      if (this.nodeType === 3) return this.data;
+      if (this.children.length) return this.children.map(c => c.textContent).join('');
+      return this._text;
+    }
+    set textContent(v) {
+      const s = String(v ?? '');
+      this._text = s;
+      this.data = s;
+      this.children.length = 0;
+    }
+    appendChild(c) { c.parentNode = this; c.parentElement = this; this.children.push(c); return c; }
+    append(...cs) { cs.forEach(c => this.appendChild(c)); }
+    insertBefore(c, ref) {
+      c.parentNode = this;
+      c.parentElement = this;
+      const i = this.children.indexOf(ref);
+      if (i >= 0) this.children.splice(i, 0, c);
+      else this.children.push(c);
+      return c;
+    }
+    remove() {
+      if (this.parentNode) {
+        const i = this.parentNode.children.indexOf(this);
+        if (i >= 0) this.parentNode.children.splice(i, 1);
+        this.parentNode = null;
+        this.parentElement = null;
+      }
+    }
+    contains(n) { return n === this || this.children.some(c => c.contains(n)); }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k] ?? null; }
+    addEventListener(type, fn, opts) { addListener(this._listeners, type, fn, opts); }
+    removeEventListener(type, fn) { removeListener(this._listeners, type, fn); }
+    dispatchEvent(type, ev = {}) { dispatch(this._listeners, type, ev); }
+    focus() {}
+    closest(sel) {
+      const cls = sel.startsWith('.') ? sel.slice(1) : null;
+      let cur = this;
+      while (cur) {
+        if (cls && cur.classList?.contains(cls)) return cur;
+        cur = cur.parentNode;
+      }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const cls = sel.startsWith('.') ? sel.slice(1) : null;
+      const out = [];
+      const walk = n => {
+        for (const c of n.children) {
+          if (cls && c.classList?.contains(cls)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    attachShadow() {
+      const sr = new MockElement('shadow');
+      sr.activeElement = null;
+      return sr;
+    }
+  }
+
+  const body = new MockElement('body');
+  let activeSelection = null;
+  let rafId = 1;
+  const pendingRafs = new Map();
+
+  const saved = {
+    document: globalThis.document,
+    window: globalThis.window,
+    MutationObserver: globalThis.MutationObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+
+  globalThis.document = {
+    body,
+    fullscreenElement: null,
+    createElement: t => new MockElement(t, 1),
+    createElementNS: (_ns, t) => new MockElement(t, 1),
+    createTextNode: t => {
+      const n = new MockElement('#text', 3);
+      n.data = String(t);
+      n._text = String(t);
+      return n;
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+    createRange: () => ({
+      node: null,
+      selectNode(n) { this.node = n; },
+    }),
+    addEventListener: (t, fn, opts) => addListener(docListeners, t, fn, opts),
+    removeEventListener: (t, fn) => removeListener(docListeners, t, fn),
+  };
+
+  globalThis.window = {
+    addEventListener: (t, fn, opts) => addListener(winListeners, t, fn, opts),
+    removeEventListener: (t, fn) => removeListener(winListeners, t, fn),
+    getSelection: () => activeSelection,
+  };
+
+  globalThis.MutationObserver = class { observe() {} disconnect() {} };
+  globalThis.requestAnimationFrame = fn => {
+    const id = rafId++;
+    pendingRafs.set(id, fn);
+    return id;
+  };
+  globalThis.cancelAnimationFrame = id => {
+    pendingRafs.delete(id);
+  };
+
+  return {
+    MockElement,
+    body,
+    setSelection: s => { activeSelection = s; },
+    dispatchWindow: (t, ev) => dispatch(winListeners, t, ev),
+    dispatchDocument: (t, ev) => dispatch(docListeners, t, ev),
+    pendingRafCount: () => pendingRafs.size,
+    flushRafs: () => {
+      for (const [id, fn] of [...pendingRafs.entries()]) {
+        pendingRafs.delete(id);
+        fn();
+      }
+    },
+    restore: () => {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete globalThis[k];
+        else globalThis[k] = v;
+      }
+    },
+  };
+}
+
+describe('UI modals & SubtitleSelectionController', () => {
+  it('closes BaseModal on yt-navigate-finish with resumeVideo: false and supports boolean backwards compatibility', () => {
+    const dom = createDomEnv();
+    try {
+      let closePayload = null;
+      const m1 = new BaseModal('Nav Test', {
+        onClose: (_modal, info) => { closePayload = info; },
+      });
+      dom.dispatchWindow('yt-navigate-finish');
+      assert.equal(m1.isClosed, true);
+      assert.deepEqual(closePayload, { handoff: false, resumeVideo: false });
+
+      let closePayload2 = null;
+      const m2 = new BaseModal('Normal Close', {
+        onClose: (_modal, info) => { closePayload2 = info; },
+      });
+      m2.close();
+      assert.deepEqual(closePayload2, { handoff: false, resumeVideo: true });
+
+      let closePayload3 = null;
+      const m3 = new BaseModal('Boolean Handoff', {
+        onClose: (_modal, info) => { closePayload3 = info; },
+      });
+      m3.close(true);
+      assert.deepEqual(closePayload3, { handoff: true, resumeVideo: false });
+    } finally {
+      dom.restore();
+    }
+  });
+
+  it('adds pills for newly discovered language pairs in VocabularyModal.syncExternalWords', () => {
+    const dom = createDomEnv();
+    try {
+      let wordsMap = {
+        'en-ru': [{ w: 'is', tr: 'является', read: '', ctx: 'This is an island', url: '' }],
+      };
+      const modal = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => wordsMap,
+        onOpen: () => {},
+        onClose: () => {},
+        onOpenSettings: () => {},
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+
+      assert.equal(modal.pairPills.has('en-ru'), true);
+      assert.equal(modal.pairPills.has('ja-ru'), false);
+      assert.ok(modal.exportTa.value.includes('This <b>is</b> an island'));
+
+      wordsMap = {
+        'en-ru': [
+          { w: 'is', tr: 'является', read: '', ctx: 'This is an island', url: '' },
+          { w: 'cat', tr: 'кот', read: '', ctx: '', url: '' },
+        ],
+        'ja-ru': [
+          { w: '猫', tr: 'кошка', read: 'neko', ctx: '猫が好き', url: '' },
+        ],
+      };
+      modal.syncExternalWords(wordsMap);
+
+      assert.equal(modal.pairPills.has('ja-ru'), true);
+      assert.equal(modal.pairPills.get('ja-ru').textContent, 'JA → RU (1)');
+      assert.equal(modal.pairPills.get('en-ru').textContent, 'EN → RU (2)');
+      assert.equal(modal.pairBar.children.includes(modal.pairPills.get('ja-ru')), true);
+      modal.close({ handoff: false, resumeVideo: false });
+    } finally {
+      dom.restore();
+    }
+  });
+
+  it('ignores punctuation-only drag selections, looks up snapped words, and cleans up rAF on destroy', () => {
+    const dom = createDomEnv();
+    try {
+      const container = document.createElement('div');
+      const box = document.createElement('div');
+      const hlLayer = document.createElement('div');
+      hlLayer.className = 'ywc-hl-layer';
+      const lead = document.createTextNode('>> ');
+      const w1 = document.createElement('span');
+      w1.className = 'ywc-w';
+      w1.appendChild(document.createTextNode('Hello'));
+      const trail = document.createTextNode('.');
+      box.append(hlLayer, lead, w1, trail);
+      container.appendChild(box);
+
+      let frozen = false;
+      let clearCalls = 0;
+      const lookups = [];
+      const overlay = {
+        container,
+        box,
+        clearHighlight: () => { clearCalls++; },
+        highlightSelection: () => {},
+      };
+
+      const ctrl = new SubtitleSelectionController({
+        overlay,
+        isFrozen: () => frozen,
+        isModalOpen: () => false,
+        onFreeze: () => { frozen = true; },
+        onUnfreeze: () => { frozen = false; },
+        onLookup: t => lookups.push(t),
+      });
+      ctrl.start();
+
+      // 1) Dragging across ONLY ">> " must clear stale selection, not call onLookup, and allow click to unfreeze
+      let clearedRanges = 0;
+      const punctSel = {
+        rangeCount: 1,
+        isCollapsed: false,
+        anchorNode: lead,
+        focusNode: lead,
+        getRangeAt: () => ({ collapsed: false, startContainer: lead, startOffset: 0, endContainer: lead, endOffset: 3 }),
+        setBaseAndExtent: () => {},
+        removeAllRanges: () => { clearedRanges++; punctSel.isCollapsed = true; punctSel.rangeCount = 0; },
+        toString: () => (punctSel.isCollapsed ? '' : '>> '),
+      };
+      dom.setSelection(punctSel);
+      container.dispatchEvent('mousedown', { clientX: 0, clientY: 0 });
+      dom.dispatchWindow('mouseup', { clientX: 25, clientY: 0, detail: 1 });
+      assert.equal(lookups.length, 0);
+      assert.equal(clearedRanges, 1);
+      assert.ok(clearCalls >= 2);
+      box.dispatchEvent('click', { target: lead });
+      assert.equal(frozen, false);
+
+      // 2) Dragging across ">> Hello." snaps to "Hello" and calls onLookup("Hello")
+      let snappedText = '>> Hello.';
+      dom.setSelection({
+        rangeCount: 1,
+        isCollapsed: false,
+        anchorNode: lead,
+        focusNode: trail,
+        getRangeAt: () => ({ collapsed: false, startContainer: lead, startOffset: 0, endContainer: trail, endOffset: 1 }),
+        setBaseAndExtent: (b, s, _b2, e) => {
+          snappedText = b.childNodes.slice(s, e).map(n => n.textContent).join('');
+        },
+        toString: () => snappedText,
+      });
+      container.dispatchEvent('mousedown', { clientX: 0, clientY: 0 });
+      dom.dispatchWindow('mouseup', { clientX: 40, clientY: 0, detail: 1 });
+      assert.deepEqual(lookups, ['Hello']);
+
+      // 3) Pending selectionchange rAF is cancelled on destroy()
+      dom.dispatchDocument('selectionchange');
+      assert.equal(dom.pendingRafCount(), 1);
+      ctrl.destroy();
+      assert.equal(dom.pendingRafCount(), 0);
+    } finally {
+      dom.restore();
+    }
+  });
+
+  it('reverts SettingsModal preview on navigate close without resuming video, and skips punctuation-only lookup in app', async () => {
+    const dom = createDomEnv();
+    const savedLoc = globalThis.location;
+    try {
+      globalThis.location = { pathname: '/', search: '', origin: 'https://www.youtube.com' };
+
+      let reverted = 0;
+      let closeInfo = null;
+      const modal = new SettingsModal({
+        config: { ...DEFAULT_CONFIG },
+        resolveProviderOrder: cfg => cfg.providerOrder,
+        getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+        onOpen: () => {},
+        onClose: (_m, info) => { closeInfo = info; },
+        onRevertPreview: () => { reverted++; },
+        onSave: () => {},
+      });
+      dom.dispatchWindow('yt-navigate-finish');
+      assert.equal(reverted, 1);
+      assert.deepEqual(closeInfo, { handoff: false, resumeVideo: false });
+
+      let translateCalls = 0;
+      let resumeCalls = 0;
+      const store = new AppStore(new UserscriptStorageAdapter({ localStorage: null, windowObj: null }), { browserLang: 'en-US' });
+      const app = new YTWordCatcherApp(null, {
+        store,
+        httpClient: { request: () => Promise.reject(new Error('unexpected')) },
+        transManager: {
+          resolveOrder: cfg => cfg.providerOrder,
+          getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+          translate: async () => { translateCalls++; return { main: 'x', dict: [], translitSrc: '', alts: [], providerName: 'Test' }; },
+        },
+        ttsService: { stop() {}, clearCache() {}, speak() {} },
+      });
+      app.youtube.resumeVideo = () => { resumeCalls++; };
+
+      await app.lookup('>>');
+      await app.lookup('... — ?!');
+      await app.lookup('>>>   ');
+      assert.equal(translateCalls, 0);
+      assert.equal(app.isFrozen, false);
+
+      // Opening a modal and calling app.destroy() must NOT resume video
+      app.isPausedByScript = true;
+      app.openSettingsModal();
+      assert.ok(app.activeModal);
+      app.destroy();
+      assert.equal(app.activeModal, null);
+      assert.equal(resumeCalls, 0);
+    } finally {
+      if (savedLoc === undefined) delete globalThis.location;
+      else globalThis.location = savedLoc;
+      dom.restore();
+    }
+  });
+});

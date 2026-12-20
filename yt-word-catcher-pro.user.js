@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        10.2
+// @version        10.3
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -109,30 +109,61 @@
   const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 
   const POS_MAP = {
+    // en (also covers shared keys: verb/adverb in de, interjection/article in fr, numeral in es/pt)
     'noun': 'pos_noun', 'verb': 'pos_verb', 'adjective': 'pos_adj', 'adverb': 'pos_adv',
     'pronoun': 'pos_pron', 'preposition': 'pos_prep', 'conjunction': 'pos_conj',
     'interjection': 'pos_interj', 'article': 'pos_article', 'numeral': 'pos_num',
+    // ru (also covers shared key: артикль in uk)
     'существительное': 'pos_noun', 'глагол': 'pos_verb', 'прилагательное': 'pos_adj',
     'наречие': 'pos_adv', 'местоимение': 'pos_pron', 'предлог': 'pos_prep',
     'союз': 'pos_conj', 'междометие': 'pos_interj', 'артикль': 'pos_article',
     'числительное': 'pos_num',
+    // es (also covers shared keys: verbo in it/pt, adjetivo in pt)
     'sustantivo': 'pos_noun', 'verbo': 'pos_verb', 'adjetivo': 'pos_adj',
     'adverbio': 'pos_adv', 'pronombre': 'pos_pron', 'preposición': 'pos_prep',
     'conjunción': 'pos_conj', 'interjección': 'pos_interj', 'artículo': 'pos_article',
+    // de
     'substantiv': 'pos_noun', 'adjektiv': 'pos_adj', 'pronomen': 'pos_pron',
     'präposition': 'pos_prep', 'konjunktion': 'pos_conj', 'interjektion': 'pos_interj',
     'artikel': 'pos_article', 'zahlwort': 'pos_num',
-    'nom': 'pos_noun', 'verbe': 'pos_verb', 'adjectif': 'pos_adj',
+    // fr
+    'nom': 'pos_noun', 'verbe': 'pos_verb', 'adjectif': 'pos_adj', 'adverbe': 'pos_adv',
     'pronom': 'pos_pron', 'préposition': 'pos_prep', 'conjonction': 'pos_conj',
-    'interjection': 'pos_interj', 'article': 'pos_article',
-    'sostantivo': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
-    'substantivo': 'pos_noun', 'adjetivo': 'pos_adj', 'advérbio': 'pos_adv',
+    // it (also covers shared keys: nome/pronome in pt)
+    'sostantivo': 'pos_noun', 'nome': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
+    'pronome': 'pos_pron', 'preposizione': 'pos_prep', 'congiunzione': 'pos_conj',
+    'interiezione': 'pos_interj', 'articolo': 'pos_article', 'numerale': 'pos_num',
+    // pt
+    'substantivo': 'pos_noun', 'advérbio': 'pos_adv', 'preposição': 'pos_prep',
+    'conjunção': 'pos_conj', 'interjeição': 'pos_interj', 'artigo': 'pos_article',
+    // pl
+    'rzeczownik': 'pos_noun', 'czasownik': 'pos_verb', 'przymiotnik': 'pos_adj',
+    'przysłówek': 'pos_adv', 'zaimek': 'pos_pron', 'przyimek': 'pos_prep',
+    'spójnik': 'pos_conj', 'wykrzyknik': 'pos_interj', 'rodzajnik': 'pos_article',
+    'liczebnik': 'pos_num',
+    // uk
+    'іменник': 'pos_noun', 'дієслово': 'pos_verb', 'прикметник': 'pos_adj',
+    'прислівник': 'pos_adv', 'займенник': 'pos_pron', 'прийменник': 'pos_prep',
+    'сполучник': 'pos_conj', 'вигук': 'pos_interj', 'числівник': 'pos_num',
+    // nl
+    'zelfstandig naamwoord': 'pos_noun', 'werkwoord': 'pos_verb',
+    'bijvoeglijk naamwoord': 'pos_adj', 'bijwoord': 'pos_adv', 'voornaamwoord': 'pos_pron',
+    'voorzetsel': 'pos_prep', 'voegwoord': 'pos_conj', 'tussenwerpsel': 'pos_interj',
+    'lidwoord': 'pos_article', 'telwoord': 'pos_num',
+    // tr
+    'isim': 'pos_noun', 'ad': 'pos_noun', 'fiil': 'pos_verb', 'eylem': 'pos_verb',
+    'sıfat': 'pos_adj', 'zarf': 'pos_adv', 'belirteç': 'pos_adv',
+    'zamir': 'pos_pron', 'adıl': 'pos_pron', 'edat': 'pos_prep', 'ilgeç': 'pos_prep',
+    'bağlaç': 'pos_conj', 'ünlem': 'pos_interj', 'sayı': 'pos_num', 'tanımlık': 'pos_article',
+    // ja
     '名詞': 'pos_noun', '動詞': 'pos_verb', '形容詞': 'pos_adj', '副詞': 'pos_adv',
     '代名詞': 'pos_pron', '助詞': 'pos_prep', '前置詞': 'pos_prep', '接続詞': 'pos_conj',
     '感嘆詞': 'pos_interj', '感動詞': 'pos_interj', '冠詞': 'pos_article', '数詞': 'pos_num',
+    // zh
     '名词': 'pos_noun', '动词': 'pos_verb', '形容词': 'pos_adj', '副词': 'pos_adv',
     '代词': 'pos_pron', '介词': 'pos_prep', '连词': 'pos_conj', '叹词': 'pos_interj',
     '感叹词': 'pos_interj', '冠词': 'pos_article', '数词': 'pos_num',
+    // ko
     '명사': 'pos_noun', '동사': 'pos_verb', '형용사': 'pos_adj', '부사': 'pos_adv',
     '대명사': 'pos_pron', '조사': 'pos_prep', '전치사': 'pos_prep', '접속사': 'pos_conj',
     '감탄사': 'pos_interj', '관사': 'pos_article', '수사': 'pos_num',
@@ -736,6 +767,24 @@
     return `${cfg.studyLang}-${cfg.nativeLang}`;
   }
 
+  function studyLangFromPair(pair) {
+    return String(pair || '').split('-')[0] || 'en';
+  }
+
+  function normalizeWordText(word) {
+    return String(word || '').normalize('NFC').trim();
+  }
+
+  function normalizeWordKey(word, lang) {
+    const text = normalizeWordText(word);
+    if (!text) return '';
+    try {
+      return text.toLocaleLowerCase(lang || 'en');
+    } catch {
+      return text.toLowerCase();
+    }
+  }
+
   function buildProviderOrder(primary) {
     const def = [...DEFAULT_CONFIG.providerOrder];
     if (typeof primary === 'string' && def.includes(primary)) {
@@ -1222,6 +1271,8 @@
   ]);
 
   const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+  const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+  const HAS_WORD_CHAR_RE = /\p{L}|\p{N}/u;
 
   class DOM {
     static el(tag, cls, text) {
@@ -1287,17 +1338,35 @@
       return '';
     }
 
-    static normalizeQuery(text, lang) {
-      let out = String(text || '').replace(/\s+/g, ' ').trim();
-      if (isNoSpaceLang(lang)) {
+    static _stripSpeakerMarkers(text) {
+      return String(text || '').replace(/\s*>{2,}\s*/g, ' ');
+    }
+
+    static _collapseCjkSpaces(text) {
+      let out = text;
+      let prev;
+      do {
+        prev = out;
+        out = out.replace(CJK_GAP_RE, '$1$2');
+      } while (out !== prev);
+      return out;
+    }
+
+    static cleanCaptionLine(text, lang) {
+      let out = this._stripSpeakerMarkers(text).replace(/\s+/g, ' ').trim();
+      if (out && isNoSpaceLang(lang)) {
         // Collapse artificial spaces introduced across caption line breaks or segments between CJK glyphs.
-        let prev;
-        do {
-          prev = out;
-          out = out.replace(CJK_GAP_RE, '$1$2');
-        } while (out !== prev);
+        out = this._collapseCjkSpaces(out);
       }
       return out;
+    }
+
+    static normalizeQuery(text, lang) {
+      return this.cleanCaptionLine(text, lang);
+    }
+
+    static hasWordChar(text) {
+      return HAS_WORD_CHAR_RE.test(String(text || ''));
     }
 
     static joinLines(lines, lang) {
@@ -1309,7 +1378,7 @@
     static _segmenters = new Map();
 
     static _tokenizeLatin(text) {
-      const re = /[\p{L}\p{N}\p{M}][\p{L}\p{N}\p{M}'’\-]*|[^\p{L}\p{N}\p{M}]+/gu;
+      const re = /[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*|[^\p{L}\p{N}\p{M}]+/gu;
       return Array.from(text.matchAll(re)).map(m => m[0]);
     }
 
@@ -1336,66 +1405,157 @@
 
     static snapSelectionToTokens(box, sel) {
       try {
-        if (!sel || sel.rangeCount === 0) return;
+        if (!sel || sel.rangeCount === 0) return false;
         const range = sel.getRangeAt(0);
-        if (range.collapsed) return;
+        if (range.collapsed) return false;
         const inside = n => n === box || box.contains(n);
-        if (!inside(range.startContainer) || !inside(range.endContainer)) return;
+        if (!inside(range.startContainer) || !inside(range.endContainer)) return false;
+
+        const children = box.childNodes;
+        const len = children.length;
 
         const tokenIndex = node => {
           let cur = node;
           while (cur && cur.parentNode !== box) cur = cur.parentNode;
           if (!cur) return -1;
-          let i = 0, n = box.firstChild;
-          while (n && n !== cur) { i++; n = n.nextSibling; }
-          return n ? i : -1;
+          for (let i = 0; i < len; i++) {
+            if (children[i] === cur) return i;
+          }
+          return -1;
         };
 
         const edge = (node, offset, isStart) => {
-          if (node === box) return Math.min(offset, box.childNodes.length);
+          if (node === box) return Math.min(offset, len);
           const t = tokenIndex(node);
-          if (t < 0) return isStart ? 0 : box.childNodes.length;
+          if (t < 0) return isStart ? 0 : len;
           const atStart = offset === 0;
-          const atEnd = node.nodeType === Node.TEXT_NODE
-            ? offset >= node.data.length
-            : offset >= node.childNodes.length;
+          const isText = node.nodeType === 3;
+          const nodeLen = isText
+            ? (typeof node.data === 'string' ? node.data.length : String(node.textContent || '').length)
+            : (node.childNodes ? node.childNodes.length : 0);
+          const atEnd = offset >= nodeLen;
           if (isStart) return atEnd ? t + 1 : t;
           return atStart ? t : t + 1;
         };
 
-        const minIdx = box.firstChild && box.firstChild.classList && box.firstChild.classList.contains('ywc-hl-layer') ? 1 : 0;
-        const s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
-        let e = edge(range.endContainer, range.endOffset, false);
-        if (s < minIdx || e < minIdx) return;
-        if (e <= s) e = Math.min(s + 1, box.childNodes.length);
-        if (e <= s) return;
+        const isWordNode = n => Boolean(n && n.nodeType === 1 && n.classList && n.classList.contains('ywc-w'));
+        const minIdx = len > 0 && children[0].classList && children[0].classList.contains('ywc-hl-layer') ? 1 : 0;
+        let s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
+        let e = Math.min(len, edge(range.endContainer, range.endOffset, false));
+        while (s < e && !isWordNode(children[s])) s++;
+        while (e > s && !isWordNode(children[e - 1])) e--;
+        if (s >= e) return false;
         sel.setBaseAndExtent(box, s, box, e);
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     }
 
-    static formatAnkiContext(ctx, word) {
-      if (!ctx) return '';
-      if (!word || !word.trim()) return this.escapeHtml(ctx);
-      const escaped = this.escapeRegex(word.trim());
-      const parts = ctx.split(new RegExp(`(${escaped})`, 'gi'));
-      return parts.map(part => {
-        if (part.toLowerCase() === word.trim().toLowerCase()) {
-          return `<b>${this.escapeHtml(part)}</b>`;
+    static _toLowerLocale(str, lang) {
+      try {
+        return str.toLocaleLowerCase(lang || 'en');
+      } catch {
+        return str.toLowerCase();
+      }
+    }
+
+    static _findHighlightSegments(text, word, lang = '') {
+      if (!text) return [];
+      const src = String(text).normalize('NFC');
+      const rawWord = String(word || '').normalize('NFC').trim();
+      if (!rawWord) return [{ text: src, match: false }];
+
+      const wordCps = Array.from(rawWord);
+      const spaced = !isNoSpaceLang(lang);
+      const needLeftBoundary = spaced && WORD_CHAR_RE.test(wordCps[0]);
+      const needRightBoundary = spaced && WORD_CHAR_RE.test(wordCps[wordCps.length - 1]);
+
+      const prevCodePoint = i => {
+        if (i <= 0) return '';
+        const code = src.charCodeAt(i - 1);
+        if (code >= 0xDC00 && code <= 0xDFFF && i >= 2) return src.slice(i - 2, i);
+        return src[i - 1];
+      };
+      const nextCodePoint = i => {
+        if (i >= src.length) return '';
+        const code = src.charCodeAt(i);
+        if (code >= 0xD800 && code <= 0xDBFF && i + 1 < src.length) return src.slice(i, i + 2);
+        return src[i];
+      };
+      const isBoundaryOk = (idx, end) => {
+        if (needLeftBoundary) {
+          const left = prevCodePoint(idx);
+          if (left && WORD_CHAR_RE.test(left)) return false;
         }
-        return this.escapeHtml(part);
-      }).join('');
+        if (needRightBoundary) {
+          const right = nextCodePoint(end);
+          if (right && WORD_CHAR_RE.test(right)) return false;
+        }
+        return true;
+      };
+
+      const segments = [];
+      let lastPos = 0;
+
+      const lowerSrc = this._toLowerLocale(src, lang);
+      const lowerWord = this._toLowerLocale(rawWord, lang);
+
+      if (lowerWord && lowerSrc.length === src.length && lowerWord.length === rawWord.length) {
+        let searchPos = 0;
+        const wLen = lowerWord.length;
+        while (searchPos <= lowerSrc.length - wLen) {
+          const idx = lowerSrc.indexOf(lowerWord, searchPos);
+          if (idx < 0) break;
+          const end = idx + wLen;
+          if (isBoundaryOk(idx, end)) {
+            if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
+            segments.push({ text: src.slice(idx, end), match: true });
+            lastPos = end;
+            searchPos = end;
+          } else {
+            searchPos = idx + 1;
+          }
+        }
+      } else {
+        const re = new RegExp(this.escapeRegex(rawWord), 'giu');
+        let m;
+        while ((m = re.exec(src)) !== null) {
+          if (!m[0].length) break;
+          const idx = m.index;
+          const end = idx + m[0].length;
+          if (isBoundaryOk(idx, end)) {
+            if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
+            segments.push({ text: src.slice(idx, end), match: true });
+            lastPos = end;
+          } else {
+            re.lastIndex = idx + 1;
+          }
+        }
+      }
+
+      if (lastPos < src.length) {
+        segments.push({ text: src.slice(lastPos), match: false });
+      }
+      return segments;
     }
 
-    static safeHighlight(container, text, word) {
+    static formatAnkiContext(ctx, word, lang = '') {
+      if (!ctx) return '';
+      return this._findHighlightSegments(ctx, word, lang)
+        .map(seg => (seg.match ? `<b>${this.escapeHtml(seg.text)}</b>` : this.escapeHtml(seg.text)))
+        .join('');
+    }
+
+    static safeHighlight(container, text, word, lang = '') {
       container.textContent = '';
-      if (!text || !word || !word.trim()) return;
-      const escaped = this.escapeRegex(word.trim());
-      const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-      parts.forEach(part => {
-        if (part.toLowerCase() === word.trim().toLowerCase()) {
-          container.appendChild(DOM.el('b', null, part));
-        } else if (part) {
-          container.appendChild(document.createTextNode(part));
+      if (!text) return;
+      this._findHighlightSegments(text, word, lang).forEach(seg => {
+        if (!seg.text) return;
+        if (seg.match) {
+          container.appendChild(DOM.el('b', null, seg.text));
+        } else {
+          container.appendChild(document.createTextNode(seg.text));
         }
       });
     }
@@ -1422,6 +1582,8 @@
     WORDS: 'ywc_words_ls_v1',
     WORDS_TS: 'ywc_words_ts_ls_v1',
   };
+
+  const MAX_LS_VALUE_LENGTH = 2_000_000;
 
   function hasWordEntries(map) {
     if (!isPlainObject(map)) return false;
@@ -1497,7 +1659,7 @@
       try {
         if (!this._ls) return null;
         const raw = this._ls.getItem(key);
-        if (raw === null || raw === undefined) return null;
+        if (typeof raw !== 'string' || raw.length > MAX_LS_VALUE_LENGTH) return null;
         return JSON.parse(raw);
       } catch {
         return null;
@@ -1719,9 +1881,10 @@
     }
 
     hasWord(text, pair) {
-      const target = String(text || '').trim().toLowerCase();
+      const lang = studyLangFromPair(pair);
+      const target = normalizeWordKey(text, lang);
       if (!target) return false;
-      return this.getWords(pair).some(item => (item.w || '').toLowerCase() === target);
+      return this.getWords(pair).some(item => normalizeWordKey(item.w, lang) === target);
     }
 
     reloadConfig() {
@@ -1790,11 +1953,14 @@
     }
 
     toggleWord(word, tr, read, ctx, url, pair) {
+      const cleanWord = normalizeWordText(word).slice(0, 500);
+      if (!cleanWord) return false;
       const freshMap = this.reloadWords();
       const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const cleanWord = String(word || '').trim().slice(0, 500);
-      const idx = list.findIndex(x => (x.w || '').toLowerCase() === cleanWord.toLowerCase());
+      const lang = studyLangFromPair(pair);
+      const targetKey = normalizeWordKey(cleanWord, lang);
+      const idx = list.findIndex(x => normalizeWordKey(x.w, lang) === targetKey);
       let saved = false;
       if (idx >= 0) {
         list.splice(idx, 1);
@@ -1818,8 +1984,9 @@
       const freshMap = this.reloadWords();
       const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const target = String(word || '').trim().toLowerCase();
-      const item = list.find(x => (x.w || '').toLowerCase() === target);
+      const lang = studyLangFromPair(pair);
+      const target = normalizeWordKey(word, lang);
+      const item = list.find(x => normalizeWordKey(x.w, lang) === target);
       if (!item) return false;
       let changed = false;
       if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
@@ -1832,8 +1999,9 @@
       const freshMap = this.reloadWords();
       const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const targetLower = String(word || '').trim().toLowerCase();
-      const nextList = list.filter(x => (x.w || '').trim().toLowerCase() !== targetLower);
+      const lang = studyLangFromPair(pair);
+      const targetKey = normalizeWordKey(word, lang);
+      const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
       this._persistPairWords(nextList, pair);
       return nextList;
     }
@@ -2210,7 +2378,7 @@
       });
 
       window.addEventListener('keydown', this.keyHandler, true);
-      this.onNavigateHandler = () => this.close();
+      this.onNavigateHandler = () => this.close({ handoff: false, resumeVideo: false });
       window.addEventListener('yt-navigate-finish', this.onNavigateHandler, { once: true });
 
       this.mountTo = target => {
@@ -2258,8 +2426,11 @@
       }
     }
 
-    close(handoff = false) {
+    close(opts = {}) {
       if (this.isClosed) return;
+      const { handoff = false, resumeVideo = true } = typeof opts === 'boolean'
+        ? { handoff: opts, resumeVideo: !opts }
+        : (opts || {});
       this.isClosed = true;
       if (this.prevBodyOverflow !== undefined) {
         document.body.style.overflow = this.prevBodyOverflow;
@@ -2269,7 +2440,7 @@
       document.removeEventListener('fullscreenchange', this.onFullscreenHandler);
       if (this.domObserver) { this.domObserver.disconnect(); this.domObserver = null; }
       if (this.host.isConnected) this.host.remove();
-      this._lifecycle.onClose?.(this, handoff);
+      this._lifecycle.onClose?.(this, { handoff, resumeVideo });
     }
   }
 
@@ -2590,11 +2761,13 @@
       this.modal.append(tabs, contents.interface, contents.translation, footer);
     }
 
-    close(handoff = false) {
+    close(opts = {}) {
+      if (this.isClosed) return;
+      const handoff = typeof opts === 'boolean' ? opts : Boolean(opts && opts.handoff);
       if (!handoff && !this._saved) {
         this.opts.onRevertPreview?.();
       }
-      super.close(handoff);
+      super.close(opts);
     }
   }
 
@@ -2697,6 +2870,115 @@
     reset() {
       this.currentText = '';
       this.clearHighlight();
+    }
+  }
+
+  // --- src/ui/subtitle-selection.js ---
+
+  /**
+   * Handles pointer drag-selection, word clicks, token snapping, selection
+   * highlight syncing, and Escape-to-unfreeze on the subtitle overlay.
+   */
+  class SubtitleSelectionController {
+    constructor({ overlay, isFrozen, isModalOpen, onFreeze, onUnfreeze, onLookup }) {
+      this.overlay = overlay;
+      this.isFrozen = isFrozen;
+      this.isModalOpen = isModalOpen;
+      this.onFreeze = onFreeze;
+      this.onUnfreeze = onUnfreeze;
+      this.onLookup = onLookup;
+      this.ac = null;
+      this._hlRaf = 0;
+      this._downCoords = null;
+      this._lastSelTime = 0;
+    }
+
+    start() {
+      if (this.ac) this.destroy();
+      this.ac = new AbortController();
+      const { signal } = this.ac;
+
+      this.overlay.container.addEventListener('mousedown', e => {
+        this._downCoords = { x: e.clientX, y: e.clientY };
+        this.overlay.clearHighlight();
+        this.onFreeze(true);
+      }, { signal });
+
+      document.addEventListener('selectionchange', () => {
+        if (!this.isFrozen() || this._hlRaf) return;
+        this._hlRaf = requestAnimationFrame(() => {
+          this._hlRaf = 0;
+          this.overlay.highlightSelection(window.getSelection());
+        });
+      }, { signal });
+
+      window.addEventListener('mouseup', e => {
+        if (!this._downCoords) return;
+        const dist = Math.hypot(e.clientX - this._downCoords.x, e.clientY - this._downCoords.y);
+        this._downCoords = null;
+        const sel = window.getSelection();
+        const snapped = DOM.snapSelectionToTokens(this.overlay.box, sel);
+        if (!snapped) {
+          if (
+            sel && !sel.isCollapsed
+            && (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode))
+          ) {
+            try { sel.removeAllRanges?.(); } catch {}
+          }
+          this.overlay.clearHighlight();
+          return;
+        }
+        this.overlay.highlightSelection(sel);
+        const selText = sel ? sel.toString().trim() : '';
+        if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2)) {
+          if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
+            this._lastSelTime = Date.now();
+            this.onLookup(selText);
+          }
+        }
+      }, { capture: true, signal });
+
+      this.overlay.box.addEventListener('click', e => {
+        if (Date.now() - this._lastSelTime < 250) return;
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
+        const wordEl = e.target && typeof e.target.closest === 'function' ? e.target.closest('.ywc-w') : null;
+        if (wordEl) {
+          const wordText = String(wordEl.textContent || '').trim();
+          if (!DOM.hasWordChar(wordText)) return;
+          const r = document.createRange();
+          r.selectNode(wordEl);
+          const s = window.getSelection();
+          if (s) {
+            s.removeAllRanges();
+            s.addRange(r);
+            this.overlay.highlightSelection(s);
+          }
+          this.onLookup(wordText);
+        } else {
+          this.onUnfreeze(true);
+        }
+      }, { signal });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && this.isFrozen() && !this.isModalOpen()) {
+          this.onUnfreeze(true);
+        }
+      }, { signal });
+    }
+
+    destroy() {
+      if (this._hlRaf) {
+        if (typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this._hlRaf);
+        }
+        this._hlRaf = 0;
+      }
+      if (this.ac) {
+        this.ac.abort();
+        this.ac = null;
+      }
+      this._downCoords = null;
     }
   }
 
@@ -2972,7 +3254,7 @@
   // --- src/utils/anki-exporter.js ---
 
   class AnkiExporter {
-    static entryToLine(x, videoLinkLabel) {
+    static entryToLine(x, videoLinkLabel, studyLang = '') {
       const cleanWord = String(x.w || '').replace(/[\t\r\n]+/g, ' ').trim();
       const cleanTr = String(x.tr || '').replace(/[\t\r\n]+/g, ' ').trim();
       const cleanRead = String(x.read || '').replace(/[\t\r\n]+/g, ' ').trim();
@@ -2980,7 +3262,7 @@
       const safeWord = DOM.escapeHtml(cleanWord);
       const safeTr = DOM.escapeHtml(cleanTr);
       const safeRead = DOM.escapeHtml(cleanRead);
-      const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord);
+      const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord, studyLang);
       const safeUrl = DOM.parseSafeVideoUrl(x.url);
 
       let back = '';
@@ -2991,10 +3273,10 @@
       return `${safeWord}\t${back}`;
     }
 
-    static buildDeckText(entries, videoLinkLabel) {
+    static buildDeckText(entries, videoLinkLabel, studyLang = '') {
       const lines = ['#separator:tab', '#html:true'];
       (Array.isArray(entries) ? entries : []).forEach(x => {
-        if (isValidWord(x)) lines.push(this.entryToLine(x, videoLinkLabel));
+        if (isValidWord(x)) lines.push(this.entryToLine(x, videoLinkLabel, studyLang));
       });
       return lines.join('\n');
     }
@@ -3014,7 +3296,7 @@
         const entries = Array.isArray(map[pair]) ? map[pair].filter(x => isValidWord(x)) : [];
         if (!entries.length) return;
         totalCount += entries.length;
-        zip.add(`anki-${pair}.txt`, this.buildDeckText(entries, videoLinkLabel));
+        zip.add(`anki-${pair}.txt`, this.buildDeckText(entries, videoLinkLabel, studyLangFromPair(pair)));
       });
 
       return { blob: totalCount > 0 ? zip.toBlob() : null, totalCount };
@@ -3052,7 +3334,7 @@
       const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
       btnHdrSettings.title = I18n.t('btn_settings');
       btnHdrSettings.onclick = () => {
-        this.close(true);
+        this.close({ handoff: true, resumeVideo: false });
         this.opts.onOpenSettings();
       };
       this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
@@ -3071,8 +3353,32 @@
       this.list = Array.isArray(raw) ? raw.filter(x => isValidWord(x)) : [];
     }
 
+    _addPairPill(pair) {
+      if (this.pairPills.has(pair)) return this.pairPills.get(pair);
+      const count = Object.hasOwn(this.wordsMap, pair) && Array.isArray(this.wordsMap[pair])
+        ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
+      const pill = DOM.el('button', `ywc-pair-pill ${pair === this.pair ? 'active' : ''}`, `${this.pairLabel(pair)} (${count})`);
+      this.pairPills.set(pair, pill);
+      pill.onclick = () => {
+        this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
+        pill.classList.add('active');
+        this.switchPair(pair);
+      };
+      if (this.pairBar) this.pairBar.appendChild(pill);
+      return pill;
+    }
+
     syncExternalWords(wordsMap) {
-      this.wordsMap = wordsMap;
+      this.wordsMap = (wordsMap && typeof wordsMap === 'object' && !Array.isArray(wordsMap)) ? wordsMap : {};
+      const externalPairs = Object.keys(this.wordsMap)
+        .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x)))
+        .sort();
+      externalPairs.forEach(p => {
+        if (!this.pairPills.has(p)) {
+          if (!this.pairs.includes(p)) this.pairs.push(p);
+          this._addPairPill(p);
+        }
+      });
       this.pairs.forEach(p => this.updatePairPill(p));
       this.loadPair(this.pair);
       this.refreshExportContent();
@@ -3082,14 +3388,18 @@
       const pill = this.pairPills.get(pair);
       if (pill) {
         const count = Object.hasOwn(this.wordsMap, pair) && Array.isArray(this.wordsMap[pair])
-          ? this.wordsMap[pair].length : 0;
+          ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
         pill.textContent = `${this.pairLabel(pair)} (${count})`;
       }
     }
 
     refreshExportContent() {
       if (this.exportTa) {
-        this.exportTa.value = AnkiExporter.buildDeckText(this.list, I18n.t('anki_video_link'));
+        this.exportTa.value = AnkiExporter.buildDeckText(
+          this.list,
+          I18n.t('anki_video_link'),
+          studyLangFromPair(this.pair)
+        );
       }
       const isEmpty = this.list.length === 0;
       const hasAnyWords = Object.keys(this.wordsMap).some(
@@ -3118,17 +3428,7 @@
 
     render() {
       this.pairBar = DOM.el('div', 'ywc-pair-bar');
-      this.pairs.forEach(p => {
-        const count = Object.hasOwn(this.wordsMap, p) && Array.isArray(this.wordsMap[p]) ? this.wordsMap[p].length : 0;
-        const pill = DOM.el('button', `ywc-pair-pill ${p === this.pair ? 'active' : ''}`, `${this.pairLabel(p)} (${count})`);
-        this.pairPills.set(p, pill);
-        pill.onclick = () => {
-          this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
-          pill.classList.add('active');
-          this.switchPair(p);
-        };
-        this.pairBar.appendChild(pill);
-      });
+      this.pairs.forEach(p => this._addPairPill(p));
       this.modal.appendChild(this.pairBar);
 
       this.renderBody();
@@ -3194,7 +3494,7 @@
           trEl.style.display = 'block';
           ctxEl.style.display = 'block';
           trEl.textContent = item.tr;
-          DOM.safeHighlight(ctxEl, item.ctx, item.w);
+          DOM.safeHighlight(ctxEl, item.ctx, item.w, pairStudy);
           const safeUrl = DOM.parseSafeVideoUrl(item.url);
           if (safeUrl) {
             urlEl.style.display = 'inline-flex';
@@ -3358,7 +3658,7 @@
       return exContent;
     }
 
-    close(handoff = false) {
+    close(opts = {}) {
       if (this.cardKeyHandler) {
         window.removeEventListener('keydown', this.cardKeyHandler, true);
         this.cardKeyHandler = null;
@@ -3367,7 +3667,7 @@
       this.clearConfirmTimer = null;
       clearTimeout(this.copyBtnTimer);
       this.copyBtnTimer = null;
-      super.close(handoff);
+      super.close(opts);
     }
   }
 
@@ -3498,13 +3798,15 @@
     readCaptions(lang = this._studyLang) {
       if (!this.capBox) return [];
       const lines = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_LINE)]
-        .map(l => l.textContent.replace(/\s+/g, ' ').trim())
+        .map(l => DOM.cleanCaptionLine(l.textContent, lang))
         .filter(t => t && !isCaptionJunk(t));
       if (lines.length) return lines;
       const segs = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_SEGMENT)]
-        .map(s => s.textContent.trim())
+        .map(s => DOM.cleanCaptionLine(s.textContent, lang))
         .filter(t => t && !isCaptionJunk(t));
-      return segs.length ? [segs.join(isNoSpaceLang(lang) ? '' : ' ')] : [];
+      if (!segs.length) return [];
+      const joined = DOM.cleanCaptionLine(segs.join(isNoSpaceLang(lang) ? '' : ' '), lang);
+      return joined && !isCaptionJunk(joined) ? [joined] : [];
     }
 
     pauseIfPlaying() {
@@ -3559,7 +3861,6 @@
       this.transManager = transManager || new TranslationManager(this.httpClient);
       this.tts = ttsService || new TtsService(this.httpClient);
 
-      this.ac = new AbortController();
       this.isFrozen = false;
       this.isPausedByScript = false;
       this.activeReqId = 0;
@@ -3596,7 +3897,15 @@
       this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
       this.youtube.setStudyLang(cfg.studyLang);
       this.youtube.setCustomCaptionsActive(cfg.enabled);
-      this._initSubtitleEvents();
+      this.selectionController = new SubtitleSelectionController({
+        overlay: this.overlay,
+        isFrozen: () => this.isFrozen,
+        isModalOpen: () => Boolean(this.activeModal),
+        onFreeze: pauseVideo => this.freeze(pauseVideo),
+        onUnfreeze: resumeVideo => this.unfreeze(resumeVideo),
+        onLookup: text => this.lookup(text),
+      });
+      this.selectionController.start();
       this.youtube.start();
       this.registerMenuCommands();
       this._notifyIfCorruptDictionary();
@@ -3704,9 +4013,9 @@
           this.freeze(true);
           this.activeModal = modal;
         },
-        onClose: (modal, handoff) => {
+        onClose: (modal, { handoff = false, resumeVideo = true } = {}) => {
           if (this.activeModal === modal) this.activeModal = null;
-          if (!handoff) this.unfreeze(true);
+          if (!handoff) this.unfreeze(resumeVideo);
         },
       };
     }
@@ -3834,7 +4143,7 @@
     async lookup(text) {
       const cfg = this.store.getConfig();
       const query = DOM.normalizeQuery(text, cfg.studyLang);
-      if (!query || query.length > 500) return;
+      if (!query || query.length > 500 || !DOM.hasWordChar(query)) return;
 
       if (this._lookupAc) {
         this._lookupAc.abort();
@@ -3872,69 +4181,13 @@
       }
     }
 
-    _initSubtitleEvents() {
-      const { signal } = this.ac;
-      let downCoords = null;
-      let lastSelTime = 0;
-      let hlRaf = 0;
-
-      this.overlay.container.addEventListener('mousedown', e => {
-        downCoords = { x: e.clientX, y: e.clientY };
-        this.overlay.clearHighlight();
-        this.freeze(true);
-      });
-
-      document.addEventListener('selectionchange', () => {
-        if (!this.isFrozen || hlRaf) return;
-        hlRaf = requestAnimationFrame(() => {
-          hlRaf = 0;
-          this.overlay.highlightSelection(window.getSelection());
-        });
-      }, { signal });
-
-      window.addEventListener('mouseup', e => {
-        if (!downCoords) return;
-        const dist = Math.hypot(e.clientX - downCoords.x, e.clientY - downCoords.y);
-        downCoords = null;
-        const sel = window.getSelection();
-        DOM.snapSelectionToTokens(this.overlay.box, sel);
-        this.overlay.highlightSelection(sel);
-        const selText = sel ? sel.toString().trim() : '';
-        if (selText.length > 0 && (dist > 5 || e.detail >= 2)) {
-          if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
-            lastSelTime = Date.now();
-            this.lookup(selText);
-          }
-        }
-      }, { capture: true, signal });
-
-      this.overlay.box.addEventListener('click', e => {
-        if (Date.now() - lastSelTime < 250) return;
-        const sel = window.getSelection();
-        if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
-        const wordEl = e.target.closest('.ywc-w');
-        if (wordEl) {
-          const r = document.createRange();
-          r.selectNode(wordEl);
-          const s = window.getSelection();
-          s.removeAllRanges();
-          s.addRange(r);
-          this.overlay.highlightSelection(s);
-          this.lookup(wordEl.textContent);
-        } else {
-          this.unfreeze(true);
-        }
-      });
-
-      document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && this.isFrozen && !this.activeModal) this.unfreeze(true);
-      }, { signal });
-    }
-
     destroy() {
-      this.ac.abort();
+      if (this.selectionController) {
+        this.selectionController.destroy();
+        this.selectionController = null;
+      }
       if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
-      if (this.activeModal) this.activeModal.close();
+      if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });
       if (this.menuCommandIds.length && typeof GM_unregisterMenuCommand === 'function') {
         this.menuCommandIds.forEach(id => {
           try { GM_unregisterMenuCommand(id); } catch {}

@@ -329,10 +329,12 @@ export class SettingsModal extends BaseModal {
     this.modal.append(tabs, contents.interface, contents.translation, footer);
   }
 
-  close(handoff = false) {
+  close(opts = {}) {
+    if (this.isClosed) return;
+    const handoff = typeof opts === 'boolean' ? opts : Boolean(opts && opts.handoff);
     if (!handoff && !this._saved) {
       this.opts.onRevertPreview?.();
     }
-    super.close(handoff);
+    super.close(opts);
   }
 }

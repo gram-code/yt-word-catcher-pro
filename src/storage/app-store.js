@@ -5,8 +5,11 @@ import {
   convertLegacyV5Config,
   detectInitialLanguages,
   isValidWord,
+  normalizeWordKey,
+  normalizeWordText,
   pairKey,
   sanitizeConfig,
+  studyLangFromPair,
 } from '../domain/schema.js';
 import { UserscriptStorageAdapter } from './storage-adapter.js';
 
@@ -60,9 +63,10 @@ export class AppStore {
   }
 
   hasWord(text, pair) {
-    const target = String(text || '').trim().toLowerCase();
+    const lang = studyLangFromPair(pair);
+    const target = normalizeWordKey(text, lang);
     if (!target) return false;
-    return this.getWords(pair).some(item => (item.w || '').toLowerCase() === target);
+    return this.getWords(pair).some(item => normalizeWordKey(item.w, lang) === target);
   }
 
   reloadConfig() {
@@ -131,11 +135,14 @@ export class AppStore {
   }
 
   toggleWord(word, tr, read, ctx, url, pair) {
+    const cleanWord = normalizeWordText(word).slice(0, 500);
+    if (!cleanWord) return false;
     const freshMap = this.reloadWords();
     const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
       ? freshMap[pair].filter(x => isValidWord(x)) : [];
-    const cleanWord = String(word || '').trim().slice(0, 500);
-    const idx = list.findIndex(x => (x.w || '').toLowerCase() === cleanWord.toLowerCase());
+    const lang = studyLangFromPair(pair);
+    const targetKey = normalizeWordKey(cleanWord, lang);
+    const idx = list.findIndex(x => normalizeWordKey(x.w, lang) === targetKey);
     let saved = false;
     if (idx >= 0) {
       list.splice(idx, 1);
@@ -159,8 +166,9 @@ export class AppStore {
     const freshMap = this.reloadWords();
     const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
       ? freshMap[pair].filter(x => isValidWord(x)) : [];
-    const target = String(word || '').trim().toLowerCase();
-    const item = list.find(x => (x.w || '').toLowerCase() === target);
+    const lang = studyLangFromPair(pair);
+    const target = normalizeWordKey(word, lang);
+    const item = list.find(x => normalizeWordKey(x.w, lang) === target);
     if (!item) return false;
     let changed = false;
     if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
@@ -173,8 +181,9 @@ export class AppStore {
     const freshMap = this.reloadWords();
     const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
       ? freshMap[pair].filter(x => isValidWord(x)) : [];
-    const targetLower = String(word || '').trim().toLowerCase();
-    const nextList = list.filter(x => (x.w || '').trim().toLowerCase() !== targetLower);
+    const lang = studyLangFromPair(pair);
+    const targetKey = normalizeWordKey(word, lang);
+    const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
     this._persistPairWords(nextList, pair);
     return nextList;
   }

@@ -20,6 +20,8 @@ export const LS_STORAGE_KEYS = {
   WORDS_TS: 'ywc_words_ts_ls_v1',
 };
 
+export const MAX_LS_VALUE_LENGTH = 2_000_000;
+
 function hasWordEntries(map) {
   if (!isPlainObject(map)) return false;
   return Object.keys(map).some(k => Array.isArray(map[k]) && map[k].length > 0);
@@ -94,7 +96,7 @@ export class UserscriptStorageAdapter {
     try {
       if (!this._ls) return null;
       const raw = this._ls.getItem(key);
-      if (raw === null || raw === undefined) return null;
+      if (typeof raw !== 'string' || raw.length > MAX_LS_VALUE_LENGTH) return null;
       return JSON.parse(raw);
     } catch {
       return null;

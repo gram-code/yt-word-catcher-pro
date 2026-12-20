@@ -1,4 +1,5 @@
 import { isCaptionJunk, isNoSpaceLang, YT_SELECTORS } from '../config/constants.js';
+import { DOM } from '../utils/dom.js';
 
 /**
  * Encapsulates all YouTube-specific DOM selectors, SPA navigation hooks,
@@ -125,13 +126,15 @@ export class YouTubeAdapter {
   readCaptions(lang = this._studyLang) {
     if (!this.capBox) return [];
     const lines = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_LINE)]
-      .map(l => l.textContent.replace(/\s+/g, ' ').trim())
+      .map(l => DOM.cleanCaptionLine(l.textContent, lang))
       .filter(t => t && !isCaptionJunk(t));
     if (lines.length) return lines;
     const segs = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_SEGMENT)]
-      .map(s => s.textContent.trim())
+      .map(s => DOM.cleanCaptionLine(s.textContent, lang))
       .filter(t => t && !isCaptionJunk(t));
-    return segs.length ? [segs.join(isNoSpaceLang(lang) ? '' : ' ')] : [];
+    if (!segs.length) return [];
+    const joined = DOM.cleanCaptionLine(segs.join(isNoSpaceLang(lang) ? '' : ' '), lang);
+    return joined && !isCaptionJunk(joined) ? [joined] : [];
   }
 
   pauseIfPlaying() {

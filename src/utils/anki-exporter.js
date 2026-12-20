@@ -1,10 +1,10 @@
 import { PAIR_RE } from '../config/constants.js';
 import { DOM } from './dom.js';
 import { ZipWriter } from './zip-writer.js';
-import { isValidWord } from '../domain/schema.js';
+import { isValidWord, studyLangFromPair } from '../domain/schema.js';
 
 export class AnkiExporter {
-  static entryToLine(x, videoLinkLabel) {
+  static entryToLine(x, videoLinkLabel, studyLang = '') {
     const cleanWord = String(x.w || '').replace(/[\t\r\n]+/g, ' ').trim();
     const cleanTr = String(x.tr || '').replace(/[\t\r\n]+/g, ' ').trim();
     const cleanRead = String(x.read || '').replace(/[\t\r\n]+/g, ' ').trim();
@@ -12,7 +12,7 @@ export class AnkiExporter {
     const safeWord = DOM.escapeHtml(cleanWord);
     const safeTr = DOM.escapeHtml(cleanTr);
     const safeRead = DOM.escapeHtml(cleanRead);
-    const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord);
+    const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord, studyLang);
     const safeUrl = DOM.parseSafeVideoUrl(x.url);
 
     let back = '';
@@ -23,10 +23,10 @@ export class AnkiExporter {
     return `${safeWord}\t${back}`;
   }
 
-  static buildDeckText(entries, videoLinkLabel) {
+  static buildDeckText(entries, videoLinkLabel, studyLang = '') {
     const lines = ['#separator:tab', '#html:true'];
     (Array.isArray(entries) ? entries : []).forEach(x => {
-      if (isValidWord(x)) lines.push(this.entryToLine(x, videoLinkLabel));
+      if (isValidWord(x)) lines.push(this.entryToLine(x, videoLinkLabel, studyLang));
     });
     return lines.join('\n');
   }
@@ -46,7 +46,7 @@ export class AnkiExporter {
       const entries = Array.isArray(map[pair]) ? map[pair].filter(x => isValidWord(x)) : [];
       if (!entries.length) return;
       totalCount += entries.length;
-      zip.add(`anki-${pair}.txt`, this.buildDeckText(entries, videoLinkLabel));
+      zip.add(`anki-${pair}.txt`, this.buildDeckText(entries, videoLinkLabel, studyLangFromPair(pair)));
     });
 
     return { blob: totalCount > 0 ? zip.toBlob() : null, totalCount };

@@ -1,6 +1,6 @@
 import { PAIR_RE, toHtmlLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
-import { isValidWord } from '../domain/schema.js';
+import { isValidWord, studyLangFromPair } from '../domain/schema.js';
 import { AnkiExporter } from '../utils/anki-exporter.js';
 import { DOM } from '../utils/dom.js';
 import { BaseModal } from './base-modal.js';
@@ -34,7 +34,7 @@ export class VocabularyModal extends BaseModal {
     const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
     btnHdrSettings.title = I18n.t('btn_settings');
     btnHdrSettings.onclick = () => {
-      this.close(true);
+      this.close({ handoff: true, resumeVideo: false });
       this.opts.onOpenSettings();
     };
     this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
@@ -53,8 +53,32 @@ export class VocabularyModal extends BaseModal {
     this.list = Array.isArray(raw) ? raw.filter(x => isValidWord(x)) : [];
   }
 
+  _addPairPill(pair) {
+    if (this.pairPills.has(pair)) return this.pairPills.get(pair);
+    const count = Object.hasOwn(this.wordsMap, pair) && Array.isArray(this.wordsMap[pair])
+      ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
+    const pill = DOM.el('button', `ywc-pair-pill ${pair === this.pair ? 'active' : ''}`, `${this.pairLabel(pair)} (${count})`);
+    this.pairPills.set(pair, pill);
+    pill.onclick = () => {
+      this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
+      pill.classList.add('active');
+      this.switchPair(pair);
+    };
+    if (this.pairBar) this.pairBar.appendChild(pill);
+    return pill;
+  }
+
   syncExternalWords(wordsMap) {
-    this.wordsMap = wordsMap;
+    this.wordsMap = (wordsMap && typeof wordsMap === 'object' && !Array.isArray(wordsMap)) ? wordsMap : {};
+    const externalPairs = Object.keys(this.wordsMap)
+      .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x)))
+      .sort();
+    externalPairs.forEach(p => {
+      if (!this.pairPills.has(p)) {
+        if (!this.pairs.includes(p)) this.pairs.push(p);
+        this._addPairPill(p);
+      }
+    });
     this.pairs.forEach(p => this.updatePairPill(p));
     this.loadPair(this.pair);
     this.refreshExportContent();
@@ -64,14 +88,18 @@ export class VocabularyModal extends BaseModal {
     const pill = this.pairPills.get(pair);
     if (pill) {
       const count = Object.hasOwn(this.wordsMap, pair) && Array.isArray(this.wordsMap[pair])
-        ? this.wordsMap[pair].length : 0;
+        ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
       pill.textContent = `${this.pairLabel(pair)} (${count})`;
     }
   }
 
   refreshExportContent() {
     if (this.exportTa) {
-      this.exportTa.value = AnkiExporter.buildDeckText(this.list, I18n.t('anki_video_link'));
+      this.exportTa.value = AnkiExporter.buildDeckText(
+        this.list,
+        I18n.t('anki_video_link'),
+        studyLangFromPair(this.pair)
+      );
     }
     const isEmpty = this.list.length === 0;
     const hasAnyWords = Object.keys(this.wordsMap).some(
@@ -100,17 +128,7 @@ export class VocabularyModal extends BaseModal {
 
   render() {
     this.pairBar = DOM.el('div', 'ywc-pair-bar');
-    this.pairs.forEach(p => {
-      const count = Object.hasOwn(this.wordsMap, p) && Array.isArray(this.wordsMap[p]) ? this.wordsMap[p].length : 0;
-      const pill = DOM.el('button', `ywc-pair-pill ${p === this.pair ? 'active' : ''}`, `${this.pairLabel(p)} (${count})`);
-      this.pairPills.set(p, pill);
-      pill.onclick = () => {
-        this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
-        pill.classList.add('active');
-        this.switchPair(p);
-      };
-      this.pairBar.appendChild(pill);
-    });
+    this.pairs.forEach(p => this._addPairPill(p));
     this.modal.appendChild(this.pairBar);
 
     this.renderBody();
@@ -176,7 +194,7 @@ export class VocabularyModal extends BaseModal {
         trEl.style.display = 'block';
         ctxEl.style.display = 'block';
         trEl.textContent = item.tr;
-        DOM.safeHighlight(ctxEl, item.ctx, item.w);
+        DOM.safeHighlight(ctxEl, item.ctx, item.w, pairStudy);
         const safeUrl = DOM.parseSafeVideoUrl(item.url);
         if (safeUrl) {
           urlEl.style.display = 'inline-flex';
@@ -340,7 +358,7 @@ export class VocabularyModal extends BaseModal {
     return exContent;
   }
 
-  close(handoff = false) {
+  close(opts = {}) {
     if (this.cardKeyHandler) {
       window.removeEventListener('keydown', this.cardKeyHandler, true);
       this.cardKeyHandler = null;
@@ -349,6 +367,6 @@ export class VocabularyModal extends BaseModal {
     this.clearConfirmTimer = null;
     clearTimeout(this.copyBtnTimer);
     this.copyBtnTimer = null;
-    super.close(handoff);
+    super.close(opts);
   }
 }

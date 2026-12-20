@@ -8,6 +8,8 @@ const YOUTUBE_VIDEO_HOSTS = new Set([
 ]);
 
 const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
+const HAS_WORD_CHAR_RE = /\p{L}|\p{N}/u;
 
 export class DOM {
   static el(tag, cls, text) {
@@ -73,17 +75,35 @@ export class DOM {
     return '';
   }
 
-  static normalizeQuery(text, lang) {
-    let out = String(text || '').replace(/\s+/g, ' ').trim();
-    if (isNoSpaceLang(lang)) {
+  static _stripSpeakerMarkers(text) {
+    return String(text || '').replace(/\s*>{2,}\s*/g, ' ');
+  }
+
+  static _collapseCjkSpaces(text) {
+    let out = text;
+    let prev;
+    do {
+      prev = out;
+      out = out.replace(CJK_GAP_RE, '$1$2');
+    } while (out !== prev);
+    return out;
+  }
+
+  static cleanCaptionLine(text, lang) {
+    let out = this._stripSpeakerMarkers(text).replace(/\s+/g, ' ').trim();
+    if (out && isNoSpaceLang(lang)) {
       // Collapse artificial spaces introduced across caption line breaks or segments between CJK glyphs.
-      let prev;
-      do {
-        prev = out;
-        out = out.replace(CJK_GAP_RE, '$1$2');
-      } while (out !== prev);
+      out = this._collapseCjkSpaces(out);
     }
     return out;
+  }
+
+  static normalizeQuery(text, lang) {
+    return this.cleanCaptionLine(text, lang);
+  }
+
+  static hasWordChar(text) {
+    return HAS_WORD_CHAR_RE.test(String(text || ''));
   }
 
   static joinLines(lines, lang) {
@@ -95,7 +115,7 @@ export class DOM {
   static _segmenters = new Map();
 
   static _tokenizeLatin(text) {
-    const re = /[\p{L}\p{N}\p{M}][\p{L}\p{N}\p{M}'’\-]*|[^\p{L}\p{N}\p{M}]+/gu;
+    const re = /[\p{L}\p{N}\p{M}]+(?:['’\-][\p{L}\p{N}\p{M}]+)*|[^\p{L}\p{N}\p{M}]+/gu;
     return Array.from(text.matchAll(re)).map(m => m[0]);
   }
 
@@ -122,66 +142,157 @@ export class DOM {
 
   static snapSelectionToTokens(box, sel) {
     try {
-      if (!sel || sel.rangeCount === 0) return;
+      if (!sel || sel.rangeCount === 0) return false;
       const range = sel.getRangeAt(0);
-      if (range.collapsed) return;
+      if (range.collapsed) return false;
       const inside = n => n === box || box.contains(n);
-      if (!inside(range.startContainer) || !inside(range.endContainer)) return;
+      if (!inside(range.startContainer) || !inside(range.endContainer)) return false;
+
+      const children = box.childNodes;
+      const len = children.length;
 
       const tokenIndex = node => {
         let cur = node;
         while (cur && cur.parentNode !== box) cur = cur.parentNode;
         if (!cur) return -1;
-        let i = 0, n = box.firstChild;
-        while (n && n !== cur) { i++; n = n.nextSibling; }
-        return n ? i : -1;
+        for (let i = 0; i < len; i++) {
+          if (children[i] === cur) return i;
+        }
+        return -1;
       };
 
       const edge = (node, offset, isStart) => {
-        if (node === box) return Math.min(offset, box.childNodes.length);
+        if (node === box) return Math.min(offset, len);
         const t = tokenIndex(node);
-        if (t < 0) return isStart ? 0 : box.childNodes.length;
+        if (t < 0) return isStart ? 0 : len;
         const atStart = offset === 0;
-        const atEnd = node.nodeType === Node.TEXT_NODE
-          ? offset >= node.data.length
-          : offset >= node.childNodes.length;
+        const isText = node.nodeType === 3;
+        const nodeLen = isText
+          ? (typeof node.data === 'string' ? node.data.length : String(node.textContent || '').length)
+          : (node.childNodes ? node.childNodes.length : 0);
+        const atEnd = offset >= nodeLen;
         if (isStart) return atEnd ? t + 1 : t;
         return atStart ? t : t + 1;
       };
 
-      const minIdx = box.firstChild && box.firstChild.classList && box.firstChild.classList.contains('ywc-hl-layer') ? 1 : 0;
-      const s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
-      let e = edge(range.endContainer, range.endOffset, false);
-      if (s < minIdx || e < minIdx) return;
-      if (e <= s) e = Math.min(s + 1, box.childNodes.length);
-      if (e <= s) return;
+      const isWordNode = n => Boolean(n && n.nodeType === 1 && n.classList && n.classList.contains('ywc-w'));
+      const minIdx = len > 0 && children[0].classList && children[0].classList.contains('ywc-hl-layer') ? 1 : 0;
+      let s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
+      let e = Math.min(len, edge(range.endContainer, range.endOffset, false));
+      while (s < e && !isWordNode(children[s])) s++;
+      while (e > s && !isWordNode(children[e - 1])) e--;
+      if (s >= e) return false;
       sel.setBaseAndExtent(box, s, box, e);
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  static formatAnkiContext(ctx, word) {
-    if (!ctx) return '';
-    if (!word || !word.trim()) return this.escapeHtml(ctx);
-    const escaped = this.escapeRegex(word.trim());
-    const parts = ctx.split(new RegExp(`(${escaped})`, 'gi'));
-    return parts.map(part => {
-      if (part.toLowerCase() === word.trim().toLowerCase()) {
-        return `<b>${this.escapeHtml(part)}</b>`;
+  static _toLowerLocale(str, lang) {
+    try {
+      return str.toLocaleLowerCase(lang || 'en');
+    } catch {
+      return str.toLowerCase();
+    }
+  }
+
+  static _findHighlightSegments(text, word, lang = '') {
+    if (!text) return [];
+    const src = String(text).normalize('NFC');
+    const rawWord = String(word || '').normalize('NFC').trim();
+    if (!rawWord) return [{ text: src, match: false }];
+
+    const wordCps = Array.from(rawWord);
+    const spaced = !isNoSpaceLang(lang);
+    const needLeftBoundary = spaced && WORD_CHAR_RE.test(wordCps[0]);
+    const needRightBoundary = spaced && WORD_CHAR_RE.test(wordCps[wordCps.length - 1]);
+
+    const prevCodePoint = i => {
+      if (i <= 0) return '';
+      const code = src.charCodeAt(i - 1);
+      if (code >= 0xDC00 && code <= 0xDFFF && i >= 2) return src.slice(i - 2, i);
+      return src[i - 1];
+    };
+    const nextCodePoint = i => {
+      if (i >= src.length) return '';
+      const code = src.charCodeAt(i);
+      if (code >= 0xD800 && code <= 0xDBFF && i + 1 < src.length) return src.slice(i, i + 2);
+      return src[i];
+    };
+    const isBoundaryOk = (idx, end) => {
+      if (needLeftBoundary) {
+        const left = prevCodePoint(idx);
+        if (left && WORD_CHAR_RE.test(left)) return false;
       }
-      return this.escapeHtml(part);
-    }).join('');
+      if (needRightBoundary) {
+        const right = nextCodePoint(end);
+        if (right && WORD_CHAR_RE.test(right)) return false;
+      }
+      return true;
+    };
+
+    const segments = [];
+    let lastPos = 0;
+
+    const lowerSrc = this._toLowerLocale(src, lang);
+    const lowerWord = this._toLowerLocale(rawWord, lang);
+
+    if (lowerWord && lowerSrc.length === src.length && lowerWord.length === rawWord.length) {
+      let searchPos = 0;
+      const wLen = lowerWord.length;
+      while (searchPos <= lowerSrc.length - wLen) {
+        const idx = lowerSrc.indexOf(lowerWord, searchPos);
+        if (idx < 0) break;
+        const end = idx + wLen;
+        if (isBoundaryOk(idx, end)) {
+          if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
+          segments.push({ text: src.slice(idx, end), match: true });
+          lastPos = end;
+          searchPos = end;
+        } else {
+          searchPos = idx + 1;
+        }
+      }
+    } else {
+      const re = new RegExp(this.escapeRegex(rawWord), 'giu');
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        if (!m[0].length) break;
+        const idx = m.index;
+        const end = idx + m[0].length;
+        if (isBoundaryOk(idx, end)) {
+          if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
+          segments.push({ text: src.slice(idx, end), match: true });
+          lastPos = end;
+        } else {
+          re.lastIndex = idx + 1;
+        }
+      }
+    }
+
+    if (lastPos < src.length) {
+      segments.push({ text: src.slice(lastPos), match: false });
+    }
+    return segments;
   }
 
-  static safeHighlight(container, text, word) {
+  static formatAnkiContext(ctx, word, lang = '') {
+    if (!ctx) return '';
+    return this._findHighlightSegments(ctx, word, lang)
+      .map(seg => (seg.match ? `<b>${this.escapeHtml(seg.text)}</b>` : this.escapeHtml(seg.text)))
+      .join('');
+  }
+
+  static safeHighlight(container, text, word, lang = '') {
     container.textContent = '';
-    if (!text || !word || !word.trim()) return;
-    const escaped = this.escapeRegex(word.trim());
-    const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
-    parts.forEach(part => {
-      if (part.toLowerCase() === word.trim().toLowerCase()) {
-        container.appendChild(DOM.el('b', null, part));
-      } else if (part) {
-        container.appendChild(document.createTextNode(part));
+    if (!text) return;
+    this._findHighlightSegments(text, word, lang).forEach(seg => {
+      if (!seg.text) return;
+      if (seg.match) {
+        container.appendChild(DOM.el('b', null, seg.text));
+      } else {
+        container.appendChild(document.createTextNode(seg.text));
       }
     });
   }

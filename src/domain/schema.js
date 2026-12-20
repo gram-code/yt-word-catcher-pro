@@ -28,6 +28,24 @@ export function pairKey(cfg) {
   return `${cfg.studyLang}-${cfg.nativeLang}`;
 }
 
+export function studyLangFromPair(pair) {
+  return String(pair || '').split('-')[0] || 'en';
+}
+
+export function normalizeWordText(word) {
+  return String(word || '').normalize('NFC').trim();
+}
+
+export function normalizeWordKey(word, lang) {
+  const text = normalizeWordText(word);
+  if (!text) return '';
+  try {
+    return text.toLocaleLowerCase(lang || 'en');
+  } catch {
+    return text.toLowerCase();
+  }
+}
+
 export function buildProviderOrder(primary) {
   const def = [...DEFAULT_CONFIG.providerOrder];
   if (typeof primary === 'string' && def.includes(primary)) {

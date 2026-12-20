@@ -7,6 +7,7 @@ import { AppStore } from './storage/app-store.js';
 import { YouTubePlayerBar } from './ui/player-bar.js';
 import { SettingsModal } from './ui/settings-modal.js';
 import { SubtitleOverlay } from './ui/subtitle-overlay.js';
+import { SubtitleSelectionController } from './ui/subtitle-selection.js';
 import { showToast } from './ui/toast.js';
 import { TranslationPopup } from './ui/translation-popup.js';
 import { VocabularyModal } from './ui/vocabulary-modal.js';
@@ -21,7 +22,6 @@ export class YTWordCatcherApp {
     this.transManager = transManager || new TranslationManager(this.httpClient);
     this.tts = ttsService || new TtsService(this.httpClient);
 
-    this.ac = new AbortController();
     this.isFrozen = false;
     this.isPausedByScript = false;
     this.activeReqId = 0;
@@ -58,7 +58,15 @@ export class YTWordCatcherApp {
     this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
     this.youtube.setStudyLang(cfg.studyLang);
     this.youtube.setCustomCaptionsActive(cfg.enabled);
-    this._initSubtitleEvents();
+    this.selectionController = new SubtitleSelectionController({
+      overlay: this.overlay,
+      isFrozen: () => this.isFrozen,
+      isModalOpen: () => Boolean(this.activeModal),
+      onFreeze: pauseVideo => this.freeze(pauseVideo),
+      onUnfreeze: resumeVideo => this.unfreeze(resumeVideo),
+      onLookup: text => this.lookup(text),
+    });
+    this.selectionController.start();
     this.youtube.start();
     this.registerMenuCommands();
     this._notifyIfCorruptDictionary();
@@ -166,9 +174,9 @@ export class YTWordCatcherApp {
         this.freeze(true);
         this.activeModal = modal;
       },
-      onClose: (modal, handoff) => {
+      onClose: (modal, { handoff = false, resumeVideo = true } = {}) => {
         if (this.activeModal === modal) this.activeModal = null;
-        if (!handoff) this.unfreeze(true);
+        if (!handoff) this.unfreeze(resumeVideo);
       },
     };
   }
@@ -296,7 +304,7 @@ export class YTWordCatcherApp {
   async lookup(text) {
     const cfg = this.store.getConfig();
     const query = DOM.normalizeQuery(text, cfg.studyLang);
-    if (!query || query.length > 500) return;
+    if (!query || query.length > 500 || !DOM.hasWordChar(query)) return;
 
     if (this._lookupAc) {
       this._lookupAc.abort();
@@ -334,69 +342,13 @@ export class YTWordCatcherApp {
     }
   }
 
-  _initSubtitleEvents() {
-    const { signal } = this.ac;
-    let downCoords = null;
-    let lastSelTime = 0;
-    let hlRaf = 0;
-
-    this.overlay.container.addEventListener('mousedown', e => {
-      downCoords = { x: e.clientX, y: e.clientY };
-      this.overlay.clearHighlight();
-      this.freeze(true);
-    });
-
-    document.addEventListener('selectionchange', () => {
-      if (!this.isFrozen || hlRaf) return;
-      hlRaf = requestAnimationFrame(() => {
-        hlRaf = 0;
-        this.overlay.highlightSelection(window.getSelection());
-      });
-    }, { signal });
-
-    window.addEventListener('mouseup', e => {
-      if (!downCoords) return;
-      const dist = Math.hypot(e.clientX - downCoords.x, e.clientY - downCoords.y);
-      downCoords = null;
-      const sel = window.getSelection();
-      DOM.snapSelectionToTokens(this.overlay.box, sel);
-      this.overlay.highlightSelection(sel);
-      const selText = sel ? sel.toString().trim() : '';
-      if (selText.length > 0 && (dist > 5 || e.detail >= 2)) {
-        if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
-          lastSelTime = Date.now();
-          this.lookup(selText);
-        }
-      }
-    }, { capture: true, signal });
-
-    this.overlay.box.addEventListener('click', e => {
-      if (Date.now() - lastSelTime < 250) return;
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
-      const wordEl = e.target.closest('.ywc-w');
-      if (wordEl) {
-        const r = document.createRange();
-        r.selectNode(wordEl);
-        const s = window.getSelection();
-        s.removeAllRanges();
-        s.addRange(r);
-        this.overlay.highlightSelection(s);
-        this.lookup(wordEl.textContent);
-      } else {
-        this.unfreeze(true);
-      }
-    });
-
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && this.isFrozen && !this.activeModal) this.unfreeze(true);
-    }, { signal });
-  }
-
   destroy() {
-    this.ac.abort();
+    if (this.selectionController) {
+      this.selectionController.destroy();
+      this.selectionController = null;
+    }
     if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
-    if (this.activeModal) this.activeModal.close();
+    if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });
     if (this.menuCommandIds.length && typeof GM_unregisterMenuCommand === 'function') {
       this.menuCommandIds.forEach(id => {
         try { GM_unregisterMenuCommand(id); } catch {}

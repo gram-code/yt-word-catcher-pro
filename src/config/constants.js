@@ -66,30 +66,61 @@ export const CAPTION_JUNK = [
 export const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 
 export const POS_MAP = {
+  // en (also covers shared keys: verb/adverb in de, interjection/article in fr, numeral in es/pt)
   'noun': 'pos_noun', 'verb': 'pos_verb', 'adjective': 'pos_adj', 'adverb': 'pos_adv',
   'pronoun': 'pos_pron', 'preposition': 'pos_prep', 'conjunction': 'pos_conj',
   'interjection': 'pos_interj', 'article': 'pos_article', 'numeral': 'pos_num',
+  // ru (also covers shared key: артикль in uk)
   'существительное': 'pos_noun', 'глагол': 'pos_verb', 'прилагательное': 'pos_adj',
   'наречие': 'pos_adv', 'местоимение': 'pos_pron', 'предлог': 'pos_prep',
   'союз': 'pos_conj', 'междометие': 'pos_interj', 'артикль': 'pos_article',
   'числительное': 'pos_num',
+  // es (also covers shared keys: verbo in it/pt, adjetivo in pt)
   'sustantivo': 'pos_noun', 'verbo': 'pos_verb', 'adjetivo': 'pos_adj',
   'adverbio': 'pos_adv', 'pronombre': 'pos_pron', 'preposición': 'pos_prep',
   'conjunción': 'pos_conj', 'interjección': 'pos_interj', 'artículo': 'pos_article',
+  // de
   'substantiv': 'pos_noun', 'adjektiv': 'pos_adj', 'pronomen': 'pos_pron',
   'präposition': 'pos_prep', 'konjunktion': 'pos_conj', 'interjektion': 'pos_interj',
   'artikel': 'pos_article', 'zahlwort': 'pos_num',
-  'nom': 'pos_noun', 'verbe': 'pos_verb', 'adjectif': 'pos_adj',
+  // fr
+  'nom': 'pos_noun', 'verbe': 'pos_verb', 'adjectif': 'pos_adj', 'adverbe': 'pos_adv',
   'pronom': 'pos_pron', 'préposition': 'pos_prep', 'conjonction': 'pos_conj',
-  'interjection': 'pos_interj', 'article': 'pos_article',
-  'sostantivo': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
-  'substantivo': 'pos_noun', 'adjetivo': 'pos_adj', 'advérbio': 'pos_adv',
+  // it (also covers shared keys: nome/pronome in pt)
+  'sostantivo': 'pos_noun', 'nome': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
+  'pronome': 'pos_pron', 'preposizione': 'pos_prep', 'congiunzione': 'pos_conj',
+  'interiezione': 'pos_interj', 'articolo': 'pos_article', 'numerale': 'pos_num',
+  // pt
+  'substantivo': 'pos_noun', 'advérbio': 'pos_adv', 'preposição': 'pos_prep',
+  'conjunção': 'pos_conj', 'interjeição': 'pos_interj', 'artigo': 'pos_article',
+  // pl
+  'rzeczownik': 'pos_noun', 'czasownik': 'pos_verb', 'przymiotnik': 'pos_adj',
+  'przysłówek': 'pos_adv', 'zaimek': 'pos_pron', 'przyimek': 'pos_prep',
+  'spójnik': 'pos_conj', 'wykrzyknik': 'pos_interj', 'rodzajnik': 'pos_article',
+  'liczebnik': 'pos_num',
+  // uk
+  'іменник': 'pos_noun', 'дієслово': 'pos_verb', 'прикметник': 'pos_adj',
+  'прислівник': 'pos_adv', 'займенник': 'pos_pron', 'прийменник': 'pos_prep',
+  'сполучник': 'pos_conj', 'вигук': 'pos_interj', 'числівник': 'pos_num',
+  // nl
+  'zelfstandig naamwoord': 'pos_noun', 'werkwoord': 'pos_verb',
+  'bijvoeglijk naamwoord': 'pos_adj', 'bijwoord': 'pos_adv', 'voornaamwoord': 'pos_pron',
+  'voorzetsel': 'pos_prep', 'voegwoord': 'pos_conj', 'tussenwerpsel': 'pos_interj',
+  'lidwoord': 'pos_article', 'telwoord': 'pos_num',
+  // tr
+  'isim': 'pos_noun', 'ad': 'pos_noun', 'fiil': 'pos_verb', 'eylem': 'pos_verb',
+  'sıfat': 'pos_adj', 'zarf': 'pos_adv', 'belirteç': 'pos_adv',
+  'zamir': 'pos_pron', 'adıl': 'pos_pron', 'edat': 'pos_prep', 'ilgeç': 'pos_prep',
+  'bağlaç': 'pos_conj', 'ünlem': 'pos_interj', 'sayı': 'pos_num', 'tanımlık': 'pos_article',
+  // ja
   '名詞': 'pos_noun', '動詞': 'pos_verb', '形容詞': 'pos_adj', '副詞': 'pos_adv',
   '代名詞': 'pos_pron', '助詞': 'pos_prep', '前置詞': 'pos_prep', '接続詞': 'pos_conj',
   '感嘆詞': 'pos_interj', '感動詞': 'pos_interj', '冠詞': 'pos_article', '数詞': 'pos_num',
+  // zh
   '名词': 'pos_noun', '动词': 'pos_verb', '形容词': 'pos_adj', '副词': 'pos_adv',
   '代词': 'pos_pron', '介词': 'pos_prep', '连词': 'pos_conj', '叹词': 'pos_interj',
   '感叹词': 'pos_interj', '冠词': 'pos_article', '数词': 'pos_num',
+  // ko
   '명사': 'pos_noun', '동사': 'pos_verb', '형용사': 'pos_adj', '부사': 'pos_adv',
   '대명사': 'pos_pron', '조사': 'pos_prep', '전치사': 'pos_prep', '접속사': 'pos_conj',
   '감탄사': 'pos_interj', '관사': 'pos_article', '수사': 'pos_num',
