@@ -33,8 +33,49 @@ export class YouTubeAdapter {
     };
   }
 
-  _isPlayerRoute() {
-    return /^\/(watch|shorts|live|embed)\b/.test(location.pathname);
+  isPlayerRoute() {
+    return typeof location !== 'undefined' && /^\/(watch|shorts|live|embed)\b/.test(location.pathname || '');
+  }
+
+  _isShortsRoute() {
+    return typeof location !== 'undefined' && /^\/shorts\b/.test(location.pathname || '');
+  }
+
+  _isVisiblePlayer(el) {
+    if (!el || el.hidden) return false;
+    if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+    if (typeof el.getBoundingClientRect === 'function') {
+      const rect = el.getBoundingClientRect();
+      if (rect && rect.width === 0 && rect.height === 0) return false;
+    }
+    return true;
+  }
+
+  _findPlayerContainer() {
+    const queryAllFallback = () => (
+      typeof document.querySelectorAll === 'function'
+        ? [...document.querySelectorAll(YT_SELECTORS.PLAYER_FALLBACK)]
+        : []
+    );
+
+    if (this._isShortsRoute()) {
+      const shortsPlayer = document.getElementById(YT_SELECTORS.SHORTS_PLAYER_ID);
+      if (shortsPlayer && this._isVisiblePlayer(shortsPlayer)) return shortsPlayer;
+      const visible = queryAllFallback().find(el => this._isVisiblePlayer(el));
+      if (visible) return visible;
+      if (shortsPlayer) return shortsPlayer;
+      const watchPlayer = document.getElementById(YT_SELECTORS.PLAYER_ID);
+      return (watchPlayer && this._isVisiblePlayer(watchPlayer)) ? watchPlayer : null;
+    }
+
+    const mainPlayer = document.getElementById(YT_SELECTORS.PLAYER_ID);
+    if (mainPlayer && this._isVisiblePlayer(mainPlayer)) return mainPlayer;
+    const visible = queryAllFallback().find(el => this._isVisiblePlayer(el));
+    if (visible) return visible;
+    if (this.isPlayerRoute()) {
+      return mainPlayer || document.querySelector(YT_SELECTORS.PLAYER_FALLBACK);
+    }
+    return null;
   }
 
   _stopBootObserver() {
@@ -44,7 +85,7 @@ export class YouTubeAdapter {
   }
 
   _startBootObserver(schedulePlayer) {
-    if (this.bootObserver || !document.body || !this._isPlayerRoute()) return;
+    if (this.bootObserver || !document.body || !this.isPlayerRoute()) return;
     this.bootObserver = new MutationObserver(() => schedulePlayer(() => this.checkPlayer()));
     this.bootObserver.observe(document.body, { childList: true, subtree: true });
     clearTimeout(this.bootTimeout);
@@ -74,8 +115,8 @@ export class YouTubeAdapter {
 
     const onRouteChange = () => {
       this._stopBootObserver();
-      this.callbacks.onNavigate?.();
       this.checkPlayer();
+      this.callbacks.onNavigate?.();
     };
 
     window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
@@ -85,14 +126,26 @@ export class YouTubeAdapter {
   }
 
   checkPlayer() {
-    const playerContainer = document.getElementById(YT_SELECTORS.PLAYER_ID)
-      || document.querySelector(YT_SELECTORS.PLAYER_FALLBACK);
+    const playerContainer = this._findPlayerContainer();
     if (!playerContainer) {
+      if (this.player) {
+        this.player.classList.remove('ywc-on');
+        this.player = null;
+      }
+      if (this.playerObserver) {
+        this.playerObserver.disconnect();
+        this.playerObserver = null;
+      }
+      if (this.capBox) {
+        this.captionObserver?.disconnect();
+        this.capBox = null;
+      }
       this._startBootObserver(this._schedulePlayer);
       return;
     }
     this._stopBootObserver();
     if (playerContainer !== this.player) {
+      if (this.player) this.player.classList.remove('ywc-on');
       this.player = playerContainer;
       this._attachPlayerObserver(playerContainer, this._schedulePlayer);
     }

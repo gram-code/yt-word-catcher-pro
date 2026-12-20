@@ -51,7 +51,14 @@ export class YTWordCatcherApp {
       onPlayerSync: playerContainer => this._mountPlayerUi(playerContainer),
       onCaptionsChange: lines => this._renderCaptions(lines),
       onVideoPlay: () => { if (this.isFrozen) this.unfreeze(false); },
-      onNavigate: () => { if (this.isFrozen && !this.activeModal) this.unfreeze(false); },
+      onNavigate: () => {
+        if (this.isFrozen && !this.activeModal) {
+          this.unfreeze(false);
+        } else if (!this.isFrozen) {
+          this.overlay.reset();
+          this._renderCaptions(this.youtube.readCaptions());
+        }
+      },
     });
 
     this.applyTheme(cfg.theme);
@@ -114,8 +121,10 @@ export class YTWordCatcherApp {
   }
 
   _mountPlayerUi(playerContainer) {
-    if (!this.overlay.container.isConnected || !this.popup.node.isConnected) {
+    if (this.overlay.container.parentNode !== playerContainer) {
       playerContainer.appendChild(this.overlay.container);
+    }
+    if (this.popup.node.parentNode !== playerContainer) {
       playerContainer.appendChild(this.popup.node);
     }
     this.playerBar.mount(playerContainer);

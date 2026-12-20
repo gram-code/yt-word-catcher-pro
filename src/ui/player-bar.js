@@ -23,8 +23,7 @@ export class YouTubePlayerBar {
 
   mount(playerContainer) {
     try {
-      const rightControls = playerContainer.querySelector(YT_SELECTORS.RIGHT_CONTROLS)
-        || document.querySelector(YT_SELECTORS.RIGHT_CONTROLS);
+      const rightControls = playerContainer.querySelector(YT_SELECTORS.RIGHT_CONTROLS);
       if (!rightControls) return;
       if (!rightControls.contains(this.btnVocab)) {
         const settingsBtn = rightControls.querySelector(YT_SELECTORS.SETTINGS_BTN);

@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        10.3
+// @version        10.4
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -172,6 +172,7 @@
   // Centralized YouTube DOM selectors so player markup changes only need edits in one place.
   const YT_SELECTORS = {
     PLAYER_ID: 'movie_player',
+    SHORTS_PLAYER_ID: 'shorts-player',
     PLAYER_FALLBACK: '.html5-video-player',
     CAPTION_CONTAINER: '.ytp-caption-window-container',
     CAPTION_LINE: '.caption-visual-line',
@@ -2061,8 +2062,7 @@
 
     mount(playerContainer) {
       try {
-        const rightControls = playerContainer.querySelector(YT_SELECTORS.RIGHT_CONTROLS)
-          || document.querySelector(YT_SELECTORS.RIGHT_CONTROLS);
+        const rightControls = playerContainer.querySelector(YT_SELECTORS.RIGHT_CONTROLS);
         if (!rightControls) return;
         if (!rightControls.contains(this.btnVocab)) {
           const settingsBtn = rightControls.querySelector(YT_SELECTORS.SETTINGS_BTN);
@@ -2870,6 +2870,9 @@
     reset() {
       this.currentText = '';
       this.clearHighlight();
+      this.box.textContent = '';
+      this.box.appendChild(this.hlLayer);
+      this.container.style.display = 'none';
     }
   }
 
@@ -3705,8 +3708,49 @@
       };
     }
 
-    _isPlayerRoute() {
-      return /^\/(watch|shorts|live|embed)\b/.test(location.pathname);
+    isPlayerRoute() {
+      return typeof location !== 'undefined' && /^\/(watch|shorts|live|embed)\b/.test(location.pathname || '');
+    }
+
+    _isShortsRoute() {
+      return typeof location !== 'undefined' && /^\/shorts\b/.test(location.pathname || '');
+    }
+
+    _isVisiblePlayer(el) {
+      if (!el || el.hidden) return false;
+      if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+      if (typeof el.getBoundingClientRect === 'function') {
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.width === 0 && rect.height === 0) return false;
+      }
+      return true;
+    }
+
+    _findPlayerContainer() {
+      const queryAllFallback = () => (
+        typeof document.querySelectorAll === 'function'
+          ? [...document.querySelectorAll(YT_SELECTORS.PLAYER_FALLBACK)]
+          : []
+      );
+
+      if (this._isShortsRoute()) {
+        const shortsPlayer = document.getElementById(YT_SELECTORS.SHORTS_PLAYER_ID);
+        if (shortsPlayer && this._isVisiblePlayer(shortsPlayer)) return shortsPlayer;
+        const visible = queryAllFallback().find(el => this._isVisiblePlayer(el));
+        if (visible) return visible;
+        if (shortsPlayer) return shortsPlayer;
+        const watchPlayer = document.getElementById(YT_SELECTORS.PLAYER_ID);
+        return (watchPlayer && this._isVisiblePlayer(watchPlayer)) ? watchPlayer : null;
+      }
+
+      const mainPlayer = document.getElementById(YT_SELECTORS.PLAYER_ID);
+      if (mainPlayer && this._isVisiblePlayer(mainPlayer)) return mainPlayer;
+      const visible = queryAllFallback().find(el => this._isVisiblePlayer(el));
+      if (visible) return visible;
+      if (this.isPlayerRoute()) {
+        return mainPlayer || document.querySelector(YT_SELECTORS.PLAYER_FALLBACK);
+      }
+      return null;
     }
 
     _stopBootObserver() {
@@ -3716,7 +3760,7 @@
     }
 
     _startBootObserver(schedulePlayer) {
-      if (this.bootObserver || !document.body || !this._isPlayerRoute()) return;
+      if (this.bootObserver || !document.body || !this.isPlayerRoute()) return;
       this.bootObserver = new MutationObserver(() => schedulePlayer(() => this.checkPlayer()));
       this.bootObserver.observe(document.body, { childList: true, subtree: true });
       clearTimeout(this.bootTimeout);
@@ -3746,8 +3790,8 @@
 
       const onRouteChange = () => {
         this._stopBootObserver();
-        this.callbacks.onNavigate?.();
         this.checkPlayer();
+        this.callbacks.onNavigate?.();
       };
 
       window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
@@ -3757,14 +3801,26 @@
     }
 
     checkPlayer() {
-      const playerContainer = document.getElementById(YT_SELECTORS.PLAYER_ID)
-        || document.querySelector(YT_SELECTORS.PLAYER_FALLBACK);
+      const playerContainer = this._findPlayerContainer();
       if (!playerContainer) {
+        if (this.player) {
+          this.player.classList.remove('ywc-on');
+          this.player = null;
+        }
+        if (this.playerObserver) {
+          this.playerObserver.disconnect();
+          this.playerObserver = null;
+        }
+        if (this.capBox) {
+          this.captionObserver?.disconnect();
+          this.capBox = null;
+        }
         this._startBootObserver(this._schedulePlayer);
         return;
       }
       this._stopBootObserver();
       if (playerContainer !== this.player) {
+        if (this.player) this.player.classList.remove('ywc-on');
         this.player = playerContainer;
         this._attachPlayerObserver(playerContainer, this._schedulePlayer);
       }
@@ -3890,7 +3946,14 @@
         onPlayerSync: playerContainer => this._mountPlayerUi(playerContainer),
         onCaptionsChange: lines => this._renderCaptions(lines),
         onVideoPlay: () => { if (this.isFrozen) this.unfreeze(false); },
-        onNavigate: () => { if (this.isFrozen && !this.activeModal) this.unfreeze(false); },
+        onNavigate: () => {
+          if (this.isFrozen && !this.activeModal) {
+            this.unfreeze(false);
+          } else if (!this.isFrozen) {
+            this.overlay.reset();
+            this._renderCaptions(this.youtube.readCaptions());
+          }
+        },
       });
 
       this.applyTheme(cfg.theme);
@@ -3953,8 +4016,10 @@
     }
 
     _mountPlayerUi(playerContainer) {
-      if (!this.overlay.container.isConnected || !this.popup.node.isConnected) {
+      if (this.overlay.container.parentNode !== playerContainer) {
         playerContainer.appendChild(this.overlay.container);
+      }
+      if (this.popup.node.parentNode !== playerContainer) {
         playerContainer.appendChild(this.popup.node);
       }
       this.playerBar.mount(playerContainer);

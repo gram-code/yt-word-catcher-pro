@@ -14,10 +14,10 @@ describe('Built userscript bundle invariants', () => {
     assert.doesNotThrow(() => new Function(code));
   });
 
-  it('preserves @name and @namespace for seamless upgrades and bumps @version to 10.3', () => {
+  it('preserves @name and @namespace for seamless upgrades and bumps @version to 10.4', () => {
     assert.match(code, /^\/\/ @name\s+YT Word Catcher Pro$/m);
     assert.match(code, /^\/\/ @namespace\s+https:\/\/github\.com\/gram-code\/yt-word-catcher-pro$/m);
-    assert.match(code, /^\/\/ @version\s+10\.3$/m);
+    assert.match(code, /^\/\/ @version\s+10\.4$/m);
   });
 
   it('contains no forbidden security/policy patterns or unprefixed CSS custom properties', () => {

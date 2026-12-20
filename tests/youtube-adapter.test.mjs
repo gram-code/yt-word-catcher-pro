@@ -154,4 +154,81 @@ describe('YouTubeAdapter', () => {
     };
     assert.deepEqual(yt.readCaptions('zh'), ['我们学习 CPU 架构']);
   });
+
+  it('prefers visible #shorts-player over hidden #movie_player on /shorts/ and detaches old player cleanly', () => {
+    const savedDoc = globalThis.document;
+    const savedLoc = globalThis.location;
+    const savedMo = globalThis.MutationObserver;
+    const makePlayer = (id, visible) => {
+      const cls = new Set();
+      return {
+        id,
+        hidden: false,
+        classList: {
+          toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+          remove: c => cls.delete(c),
+          contains: c => cls.has(c),
+        },
+        getBoundingClientRect: () => (visible ? { width: 400, height: 700 } : { width: 0, height: 0 }),
+        closest: () => null,
+        querySelector: () => null,
+      };
+    };
+
+    try {
+      const watchPlayer = makePlayer('movie_player', true);
+      const shortsPlayer = makePlayer('shorts-player', false);
+      const synced = [];
+
+      globalThis.MutationObserver = class { observe() {} disconnect() {} };
+      globalThis.document = {
+        body: {},
+        getElementById: id => {
+          if (id === 'movie_player') return watchPlayer;
+          if (id === 'shorts-player') return shortsPlayer;
+          return null;
+        },
+        querySelector: () => null,
+        querySelectorAll: () => [watchPlayer, shortsPlayer],
+      };
+
+      const yt = new YouTubeAdapter({
+        onPlayerSync: p => synced.push(p.id),
+        onCaptionsChange() {},
+        onVideoPlay() {},
+      });
+      yt.captionObserver = { observe() {}, disconnect() {} };
+
+      // 1) On /watch, picks #movie_player
+      globalThis.location = { pathname: '/watch', search: '?v=abcdefghijk', origin: 'https://www.youtube.com' };
+      yt.checkPlayer();
+      assert.equal(yt.player, watchPlayer);
+      assert.equal(watchPlayer.classList.contains('ywc-on'), true);
+
+      // 2) Navigate to /shorts/ where #movie_player stays hidden in DOM and #shorts-player becomes visible
+      watchPlayer.getBoundingClientRect = () => ({ width: 0, height: 0 });
+      shortsPlayer.getBoundingClientRect = () => ({ width: 400, height: 700 });
+      globalThis.location = { pathname: '/shorts/AbCdEf12345', search: '', origin: 'https://www.youtube.com' };
+      yt.checkPlayer();
+      assert.equal(yt.player, shortsPlayer);
+      assert.equal(watchPlayer.classList.contains('ywc-on'), false);
+      assert.equal(shortsPlayer.classList.contains('ywc-on'), true);
+      assert.deepEqual(synced, ['movie_player', 'shorts-player']);
+
+      // 3) Navigate to /shorts/ before #shorts-player mounts (only hidden #movie_player in DOM) -> detaches and waits
+      globalThis.document.getElementById = id => (id === 'movie_player' ? watchPlayer : null);
+      globalThis.document.querySelectorAll = () => [watchPlayer];
+      yt.checkPlayer();
+      assert.equal(yt.player, null);
+      assert.equal(shortsPlayer.classList.contains('ywc-on'), false);
+      yt.destroy();
+    } finally {
+      if (savedDoc === undefined) delete globalThis.document;
+      else globalThis.document = savedDoc;
+      if (savedLoc === undefined) delete globalThis.location;
+      else globalThis.location = savedLoc;
+      if (savedMo === undefined) delete globalThis.MutationObserver;
+      else globalThis.MutationObserver = savedMo;
+    }
+  });
 });

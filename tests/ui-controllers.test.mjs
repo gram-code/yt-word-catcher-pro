@@ -409,4 +409,69 @@ describe('UI modals & SubtitleSelectionController', () => {
       dom.restore();
     }
   });
+
+  it('clears stale subtitle overlay on SPA navigation when next video has no captions and moves UI across players', () => {
+    const dom = createDomEnv();
+    const savedLoc = globalThis.location;
+    try {
+      const watchPlayer = document.createElement('div');
+      watchPlayer.id = 'movie_player';
+      const watchCapBox = document.createElement('div');
+      let captionLines = [{ textContent: 'Old video subtitle' }];
+      watchCapBox.querySelectorAll = sel => (sel === '.caption-visual-line' ? captionLines : []);
+      watchPlayer.querySelector = sel => (sel === '.ytp-caption-window-container' ? watchCapBox : null);
+      watchPlayer.getBoundingClientRect = () => ({ width: 800, height: 450 });
+
+      const shortsPlayer = document.createElement('div');
+      shortsPlayer.id = 'shorts-player';
+      shortsPlayer.querySelector = () => null;
+      shortsPlayer.getBoundingClientRect = () => ({ width: 0, height: 0 });
+
+      globalThis.document.getElementById = id => {
+        if (id === 'movie_player') return watchPlayer;
+        if (id === 'shorts-player') return shortsPlayer;
+        return null;
+      };
+      globalThis.document.querySelectorAll = () => [watchPlayer, shortsPlayer];
+      globalThis.location = { pathname: '/watch', search: '?v=11111111111', origin: 'https://www.youtube.com' };
+
+      const store = new AppStore(new UserscriptStorageAdapter({ localStorage: null, windowObj: null }), { browserLang: 'en-US' });
+      const app = new YTWordCatcherApp(null, {
+        store,
+        httpClient: { request: () => Promise.reject(new Error('unexpected')) },
+        transManager: {
+          resolveOrder: cfg => cfg.providerOrder,
+          getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+          translate: async () => ({ main: 'x', dict: [], translitSrc: '', alts: [], providerName: 'Test' }),
+        },
+        ttsService: { stop() {}, clearCache() {}, speak() {} },
+      });
+
+      assert.equal(app.overlay.currentText, 'Old video subtitle');
+      assert.equal(app.overlay.container.style.display, 'block');
+      assert.equal(app.overlay.container.parentNode, watchPlayer);
+
+      // Navigate to a new /watch video whose caption box is empty -> stale subtitle must disappear
+      captionLines = [];
+      globalThis.location = { pathname: '/watch', search: '?v=22222222222', origin: 'https://www.youtube.com' };
+      dom.dispatchWindow('yt-navigate-finish');
+      assert.equal(app.overlay.currentText, '');
+      assert.equal(app.overlay.container.style.display, 'none');
+      assert.equal(app.overlay.box.children.length, 1); // only hlLayer
+
+      // Navigate to /shorts/ where watchPlayer hides and shortsPlayer activates -> overlay & popup move to shortsPlayer
+      watchPlayer.getBoundingClientRect = () => ({ width: 0, height: 0 });
+      shortsPlayer.getBoundingClientRect = () => ({ width: 400, height: 700 });
+      globalThis.location = { pathname: '/shorts/AbCdEf12345', search: '', origin: 'https://www.youtube.com' };
+      dom.dispatchWindow('yt-navigate-finish');
+      assert.equal(app.overlay.container.parentNode, shortsPlayer);
+      assert.equal(app.popup.node.parentNode, shortsPlayer);
+
+      app.destroy();
+    } finally {
+      if (savedLoc === undefined) delete globalThis.location;
+      else globalThis.location = savedLoc;
+      dom.restore();
+    }
+  });
 });

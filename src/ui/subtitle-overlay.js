@@ -98,5 +98,8 @@ export class SubtitleOverlay {
   reset() {
     this.currentText = '';
     this.clearHighlight();
+    this.box.textContent = '';
+    this.box.appendChild(this.hlLayer);
+    this.container.style.display = 'none';
   }
 }

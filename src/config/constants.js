@@ -129,6 +129,7 @@ export const POS_MAP = {
 // Centralized YouTube DOM selectors so player markup changes only need edits in one place.
 export const YT_SELECTORS = {
   PLAYER_ID: 'movie_player',
+  SHORTS_PLAYER_ID: 'shorts-player',
   PLAYER_FALLBACK: '.html5-video-player',
   CAPTION_CONTAINER: '.ytp-caption-window-container',
   CAPTION_LINE: '.caption-visual-line',
