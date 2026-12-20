@@ -1,9 +1,8 @@
 import { DEFAULT_CONFIG, THEMES } from './config/constants.js';
 import { I18n } from './i18n/i18n.js';
-import { HttpClient, HttpError } from './services/http-client.js';
+import { HttpError } from './services/http-client.js';
 import { TranslationManager } from './services/providers.js';
 import { TtsService } from './services/tts-service.js';
-import { AppStore } from './storage/app-store.js';
 import { YouTubePlayerBar } from './ui/player-bar.js';
 import { SettingsModal } from './ui/settings-modal.js';
 import { SubtitleOverlay } from './ui/subtitle-overlay.js';
@@ -15,12 +14,17 @@ import { DOM } from './utils/dom.js';
 import { YouTubeAdapter } from './youtube/youtube-adapter.js';
 
 export class YTWordCatcherApp {
-  constructor(lightStyleEl, { store, httpClient, transManager, ttsService } = {}) {
+  constructor(lightStyleEl, { store, httpClient, transManager, ttsService, menuAdapter = null } = {}) {
+    if (!store) throw new Error('YTWordCatcherApp requires a store');
+    if (!httpClient && (!transManager || !ttsService)) {
+      throw new Error('YTWordCatcherApp requires httpClient or custom services');
+    }
     this.lightStyleEl = lightStyleEl || null;
-    this.store = store || new AppStore();
-    this.httpClient = httpClient || new HttpClient();
+    this.store = store;
+    this.httpClient = httpClient || null;
     this.transManager = transManager || new TranslationManager(this.httpClient);
     this.tts = ttsService || new TtsService(this.httpClient);
+    this.menuAdapter = menuAdapter;
 
     this.isFrozen = false;
     this.isPausedByScript = false;
@@ -30,8 +34,6 @@ export class YTWordCatcherApp {
     this.currentTr = '';
     this.currentRead = '';
     this.activeModal = null;
-    this.menuCommandIds = [];
-    this.menuRegistered = false;
 
     const cfg = this.store.getConfig();
     I18n.init(cfg.uiLang);
@@ -250,20 +252,12 @@ export class YTWordCatcherApp {
   }
 
   registerMenuCommands() {
-    if (typeof GM_registerMenuCommand !== 'function') return;
-    if (this.menuRegistered) {
-      if (typeof GM_unregisterMenuCommand !== 'function') return;
-      this.menuCommandIds.forEach(id => {
-        try { GM_unregisterMenuCommand(id); } catch {}
-      });
-      this.menuCommandIds = [];
-    }
-    this.menuCommandIds = [
-      GM_registerMenuCommand(I18n.t('menu_settings'), () => this.openSettingsModal()),
-      GM_registerMenuCommand(I18n.t('menu_vocab'), () => this.openVocabularyModal()),
-      GM_registerMenuCommand(I18n.t('menu_toggle'), () => this.setEnabled(!this.store.getConfig().enabled)),
-    ].filter(id => id !== undefined && id !== null);
-    this.menuRegistered = true;
+    if (!this.menuAdapter || typeof this.menuAdapter.register !== 'function') return;
+    this.menuAdapter.register([
+      { label: I18n.t('menu_settings'), onClick: () => this.openSettingsModal() },
+      { label: I18n.t('menu_vocab'), onClick: () => this.openVocabularyModal() },
+      { label: I18n.t('menu_toggle'), onClick: () => this.setEnabled(!this.store.getConfig().enabled) },
+    ]);
   }
 
   freeze(pauseVideo = false) {
@@ -358,12 +352,8 @@ export class YTWordCatcherApp {
     }
     if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
     if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });
-    if (this.menuCommandIds.length && typeof GM_unregisterMenuCommand === 'function') {
-      this.menuCommandIds.forEach(id => {
-        try { GM_unregisterMenuCommand(id); } catch {}
-      });
-      this.menuCommandIds = [];
-      this.menuRegistered = false;
+    if (this.menuAdapter && typeof this.menuAdapter.clear === 'function') {
+      this.menuAdapter.clear();
     }
     if (this._unsubWords) { this._unsubWords(); this._unsubWords = null; }
     if (this._unsubConfig) { this._unsubConfig(); this._unsubConfig = null; }

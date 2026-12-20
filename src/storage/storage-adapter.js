@@ -1,18 +1,9 @@
+import { STORAGE_KEYS } from '../config/constants.js';
 import {
   isPlainObject,
   readTimestamp,
   stripConfigSecrets,
 } from '../domain/schema.js';
-
-export const STORAGE_KEYS = {
-  WORDS: 'ywc_words_v7',
-  WORDS_TS: 'ywc_words_ts_v1',
-  CONFIG: 'ywc_config_v7',
-  CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
-  LEGACY_WORDS: 'ywc_words_v5',
-  LEGACY_CONFIG: 'ywc_config_v5',
-  CORRUPT_PREFIX: 'ywc_words_v7_corrupt_',
-};
 
 export const LS_STORAGE_KEYS = {
   CONFIG: 'ywc_config_ls_v1',

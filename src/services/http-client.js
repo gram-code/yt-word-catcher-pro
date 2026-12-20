@@ -9,7 +9,10 @@ export class HttpError extends Error {
 
 export class HttpClient {
   constructor(transport) {
-    this._transport = transport || (opts => GM_xmlhttpRequest(opts));
+    if (typeof transport !== 'function') {
+      throw new Error('HttpClient requires a transport function');
+    }
+    this._transport = transport;
   }
 
   request(options, signal = null) {

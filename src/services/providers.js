@@ -1,6 +1,6 @@
 import { I18n } from '../i18n/i18n.js';
 import { isValidDeepLKey } from '../domain/schema.js';
-import { HttpClient, HttpError } from './http-client.js';
+import { HttpError } from './http-client.js';
 
 export class TranslationProvider {
   constructor(id, name, badgeKey, hintKey, needKey = false) {
@@ -149,7 +149,7 @@ export class MyMemoryProvider extends TranslationProvider {
 }
 
 export class TranslationManager {
-  constructor(httpClient = new HttpClient(), t = key => I18n.t(key)) {
+  constructor(httpClient, t = key => I18n.t(key)) {
     this.http = httpClient;
     this.t = t;
     this.providers = {

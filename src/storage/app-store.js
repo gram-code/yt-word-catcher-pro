@@ -11,7 +11,6 @@ import {
   sanitizeConfig,
   studyLangFromPair,
 } from '../domain/schema.js';
-import { UserscriptStorageAdapter } from './storage-adapter.js';
 
 /**
  * In-memory cached state store backed by a pluggable StorageAdapter.
@@ -19,7 +18,8 @@ import { UserscriptStorageAdapter } from './storage-adapter.js';
  * still refreshing from persistence before writes to prevent cross-tab races.
  */
 export class AppStore {
-  constructor(adapter = new UserscriptStorageAdapter(), { browserLang } = {}) {
+  constructor(adapter, { browserLang } = {}) {
+    if (!adapter) throw new Error('AppStore requires a StorageAdapter instance');
     this.adapter = adapter;
     this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
     this._configListeners = new Set();

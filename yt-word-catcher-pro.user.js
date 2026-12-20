@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        10.4
+// @version        11.0
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -97,6 +97,26 @@
 
   const PAIR_RE = /^[a-z]{2,3}-[a-z]{2,3}$/;
   const DEEPL_KEY_RE = /^[A-Za-z0-9\-:]+$/;
+
+  const STORAGE_KEYS = {
+    WORDS: 'ywc_words_v7',
+    WORDS_TS: 'ywc_words_ts_v1',
+    CONFIG: 'ywc_config_v7',
+    CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
+    LEGACY_WORDS: 'ywc_words_v5',
+    LEGACY_CONFIG: 'ywc_config_v5',
+    CORRUPT_PREFIX: 'ywc_words_v7_corrupt_',
+  };
+
+  const ALLOWED_API_HOSTS = [
+    'translate.googleapis.com',
+    'translate.google.com',
+    'edge.microsoft.com',
+    'api-edge.cognitive.microsofttranslator.com',
+    'api.mymemory.translated.net',
+    'api-free.deepl.com',
+    'api.deepl.com',
+  ];
 
   const CAPTION_JUNK = [
     /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
@@ -691,7 +711,10 @@
 
   class HttpClient {
     constructor(transport) {
-      this._transport = transport || (opts => GM_xmlhttpRequest(opts));
+      if (typeof transport !== 'function') {
+        throw new Error('HttpClient requires a transport function');
+      }
+      this._transport = transport;
     }
 
     request(options, signal = null) {
@@ -1050,7 +1073,7 @@
   }
 
   class TranslationManager {
-    constructor(httpClient = new HttpClient(), t = key => I18n.t(key)) {
+    constructor(httpClient, t = key => I18n.t(key)) {
       this.http = httpClient;
       this.t = t;
       this.providers = {
@@ -1132,7 +1155,7 @@
   // --- src/services/tts-service.js ---
 
   class TtsService {
-    constructor(httpClient = new HttpClient()) {
+    constructor(httpClient) {
       this.http = httpClient;
       this.cache = new Map();
       this.CACHE_MAX = 30;
@@ -1563,479 +1586,6 @@
 
     static today() {
       return new Date().toISOString().slice(0, 10);
-    }
-  }
-
-  // --- src/storage/storage-adapter.js ---
-
-  const STORAGE_KEYS = {
-    WORDS: 'ywc_words_v7',
-    WORDS_TS: 'ywc_words_ts_v1',
-    CONFIG: 'ywc_config_v7',
-    CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
-    LEGACY_WORDS: 'ywc_words_v5',
-    LEGACY_CONFIG: 'ywc_config_v5',
-    CORRUPT_PREFIX: 'ywc_words_v7_corrupt_',
-  };
-
-  const LS_STORAGE_KEYS = {
-    CONFIG: 'ywc_config_ls_v1',
-    WORDS: 'ywc_words_ls_v1',
-    WORDS_TS: 'ywc_words_ts_ls_v1',
-  };
-
-  const MAX_LS_VALUE_LENGTH = 2_000_000;
-
-  function hasWordEntries(map) {
-    if (!isPlainObject(map)) return false;
-    return Object.keys(map).some(k => Array.isArray(map[k]) && map[k].length > 0);
-  }
-
-  /**
-   * Persistence adapter combining Tampermonkey/Violentmonkey GM_* storage with
-   * a youtube.com localStorage resilience mirror (strictly excluding deeplKey).
-   */
-  class UserscriptStorageAdapter {
-    constructor(env = {}) {
-      this._gmGet = env.gmGet || ((k, d) => (typeof GM_getValue === 'function' ? GM_getValue(k, d) : d));
-      this._gmSet = env.gmSet || ((k, v) => { if (typeof GM_setValue === 'function') GM_setValue(k, v); });
-      this._gmAddListener = env.gmAddListener || ((k, cb) => (
-        typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener(k, cb) : null
-      ));
-      this._gmRemoveListener = env.gmRemoveListener || (id => {
-        if (id !== null && id !== undefined && typeof GM_removeValueChangeListener === 'function') {
-          GM_removeValueChangeListener(id);
-        }
-      });
-      this._ls = env.localStorage !== undefined
-        ? env.localStorage
-        : (typeof window !== 'undefined' ? window.localStorage : null);
-      this._win = env.windowObj !== undefined
-        ? env.windowObj
-        : (typeof window !== 'undefined' ? window : null);
-      this._now = env.now || (() => Date.now());
-    }
-
-    _gmGetWithMeta(key, fallback, { backupCorrupt = false } = {}) {
-      const fb = typeof fallback === 'object' && fallback !== null
-        ? JSON.parse(JSON.stringify(fallback)) : fallback;
-      let raw = null;
-      try {
-        raw = this._gmGet(key, null);
-        if (raw === null || raw === undefined) {
-          return { value: fb, corruptKey: null, corrupted: false };
-        }
-        if (typeof raw !== 'string') {
-          return { value: raw, corruptKey: null, corrupted: false };
-        }
-        return { value: JSON.parse(raw), corruptKey: null, corrupted: false };
-      } catch {
-        let corruptKey = null;
-        if (backupCorrupt && key === STORAGE_KEYS.WORDS && raw !== null) {
-          try {
-            const lastKey = this._gmGet(STORAGE_KEYS.CORRUPT_LAST_KEY, null);
-            const lastRaw = lastKey ? this._gmGet(lastKey, null) : null;
-            if (lastKey && lastRaw === raw) {
-              corruptKey = lastKey;
-            } else {
-              corruptKey = STORAGE_KEYS.CORRUPT_PREFIX + this._now();
-              this._gmSet(corruptKey, raw);
-              this._gmSet(STORAGE_KEYS.CORRUPT_LAST_KEY, corruptKey);
-            }
-          } catch {}
-        }
-        return { value: fb, corruptKey, corrupted: true };
-      }
-    }
-
-    _gmGetParsed(key, fallback) {
-      return this._gmGetWithMeta(key, fallback, { backupCorrupt: false }).value;
-    }
-
-    _gmSetJson(key, val) {
-      try { this._gmSet(key, JSON.stringify(val)); } catch {}
-    }
-
-    _lsGet(key) {
-      try {
-        if (!this._ls) return null;
-        const raw = this._ls.getItem(key);
-        if (typeof raw !== 'string' || raw.length > MAX_LS_VALUE_LENGTH) return null;
-        return JSON.parse(raw);
-      } catch {
-        return null;
-      }
-    }
-
-    _lsSet(key, val) {
-      try {
-        if (!this._ls) return;
-        this._ls.setItem(key, JSON.stringify(val));
-      } catch {}
-    }
-
-    _readTrustedLsTs(raw) {
-      const ts = readTimestamp(raw);
-      if (!ts) return 0;
-      // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
-      return ts <= this._now() + 86_400_000 ? ts : 0;
-    }
-
-    readConfigRecord() {
-      const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
-      const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
-      const needsGmReset = corrupted || (gmRaw !== null && !gmStored);
-
-      const lsRaw = this._lsGet(LS_STORAGE_KEYS.CONFIG);
-      const lsStored = isPlainObject(lsRaw) ? lsRaw : null;
-
-      let stored = null;
-      let recoveredFromLs = false;
-
-      if (gmStored && lsStored) {
-        if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
-          // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
-          // Keep deeplKey exclusively from GM storage.
-          stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
-          recoveredFromLs = true;
-        } else {
-          stored = gmStored;
-        }
-      } else if (gmStored) {
-        stored = gmStored;
-      } else if (lsStored) {
-        stored = { ...lsStored, deeplKey: '' };
-        recoveredFromLs = true;
-      }
-
-      return {
-        stored,
-        needsGmReset,
-        recoveredFromLs,
-        needsLsSeed: Boolean(gmStored && !lsStored),
-      };
-    }
-
-    readLegacyConfig() {
-      const raw = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
-      return isPlainObject(raw) ? raw : null;
-    }
-
-    writeConfig(cleanCfg, { bumpTimestamp = true } = {}) {
-      const out = { ...cleanCfg };
-      if (bumpTimestamp) {
-        const prevTs = Math.max(
-          readTimestamp(out._updatedAt),
-          this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
-        );
-        out._updatedAt = Math.max(this._now(), prevTs + 1);
-      }
-      this._gmSetJson(STORAGE_KEYS.CONFIG, out);
-      // Never write deeplKey to localStorage because host page scripts can read it.
-      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
-      return out;
-    }
-
-    writeGmConfigOnly(cleanCfg) {
-      this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
-    }
-
-    seedPublicConfigMirror(cleanCfg) {
-      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
-    }
-
-    readWordsRecord() {
-      const { value: gmRaw, corruptKey } = this._gmGetWithMeta(STORAGE_KEYS.WORDS, null, { backupCorrupt: true });
-      const gmMap = isPlainObject(gmRaw) ? gmRaw : null;
-      const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
-
-      const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
-      const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
-      const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
-
-      if (gmMap === null) {
-        if (lsMap) {
-          this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
-          if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-          return { map: lsMap, corruptKey, needsLegacyMigration: false };
-        }
-        return { map: null, corruptKey, needsLegacyMigration: true };
-      }
-
-      if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
-        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
-        if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-        return { map: lsMap, corruptKey, needsLegacyMigration: false };
-      }
-
-      if (!lsMap && hasWordEntries(gmMap)) {
-        this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
-        if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
-      }
-
-      return { map: gmMap, corruptKey, needsLegacyMigration: false };
-    }
-
-    readLegacyWords() {
-      const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
-      return Array.isArray(legacy) ? legacy : null;
-    }
-
-    writeWordsMap(map) {
-      const prevTs = Math.max(
-        readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
-        this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
-      );
-      const ts = Math.max(this._now(), prevTs + 1);
-      this._gmSetJson(STORAGE_KEYS.WORDS, map);
-      this._gmSetJson(STORAGE_KEYS.WORDS_TS, ts);
-      this._lsSet(LS_STORAGE_KEYS.WORDS, map);
-      this._lsSet(LS_STORAGE_KEYS.WORDS_TS, ts);
-    }
-
-    subscribe({ onExternalConfig, onExternalWords }) {
-      const cleanups = [];
-
-      if (onExternalConfig) {
-        const cfgId = this._gmAddListener(STORAGE_KEYS.CONFIG, (_name, _oldVal, _newVal, remote) => {
-          if (remote) { try { onExternalConfig(); } catch {} }
-        });
-        if (cfgId !== null && cfgId !== undefined) {
-          cleanups.push(() => this._gmRemoveListener(cfgId));
-        }
-      }
-
-      if (onExternalWords) {
-        const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, _newVal, remote) => {
-          if (remote) { try { onExternalWords(); } catch {} }
-        });
-        if (wordsId !== null && wordsId !== undefined) {
-          cleanups.push(() => this._gmRemoveListener(wordsId));
-        }
-      }
-
-      if (this._win && typeof this._win.addEventListener === 'function') {
-        const onStorage = e => {
-          if (onExternalConfig && e.key === LS_STORAGE_KEYS.CONFIG) {
-            try { onExternalConfig(); } catch {}
-          } else if (onExternalWords && e.key === LS_STORAGE_KEYS.WORDS) {
-            try { onExternalWords(); } catch {}
-          }
-        };
-        this._win.addEventListener('storage', onStorage);
-        cleanups.push(() => this._win.removeEventListener('storage', onStorage));
-      }
-
-      return () => cleanups.forEach(fn => { try { fn(); } catch {} });
-    }
-  }
-
-  // --- src/storage/app-store.js ---
-
-  /**
-   * In-memory cached state store backed by a pluggable StorageAdapter.
-   * Avoids repeated JSON.parse on hot read paths (hasWord, getWords) while
-   * still refreshing from persistence before writes to prevent cross-tab races.
-   */
-  class AppStore {
-    constructor(adapter = new UserscriptStorageAdapter(), { browserLang } = {}) {
-      this.adapter = adapter;
-      this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
-      this._configListeners = new Set();
-      this._wordsListeners = new Set();
-      this._corruptKey = null;
-
-      this._config = this.reloadConfig();
-      this._wordsMap = this.reloadWords();
-
-      this._unsubscribeExternal = this.adapter.subscribe({
-        onExternalConfig: () => {
-          this._config = this.reloadConfig();
-          this._emitConfig({ external: true });
-        },
-        onExternalWords: () => {
-          this._wordsMap = this.reloadWords();
-          this._emitWords({ external: true });
-        },
-      });
-    }
-
-    getCorruptKey() {
-      return this._corruptKey;
-    }
-
-    getConfig() {
-      return this._config;
-    }
-
-    getPairKey() {
-      return pairKey(this._config);
-    }
-
-    getWordsMap() {
-      return this._wordsMap;
-    }
-
-    getWords(pair) {
-      const list = Object.hasOwn(this._wordsMap, pair) ? this._wordsMap[pair] : null;
-      return Array.isArray(list) ? list.filter(x => isValidWord(x)) : [];
-    }
-
-    hasWord(text, pair) {
-      const lang = studyLangFromPair(pair);
-      const target = normalizeWordKey(text, lang);
-      if (!target) return false;
-      return this.getWords(pair).some(item => normalizeWordKey(item.w, lang) === target);
-    }
-
-    reloadConfig() {
-      const { stored: rawStored, needsGmReset, recoveredFromLs, needsLsSeed } = this.adapter.readConfigRecord();
-      let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
-
-      if (!stored) {
-        const legacy = convertLegacyV5Config(this.adapter.readLegacyConfig());
-        if (legacy) stored = legacy;
-      }
-
-      const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
-      if (!stored) {
-        Object.assign(cfg, detectInitialLanguages(this._browserLang));
-      }
-
-      const clean = sanitizeConfig(cfg);
-      if (needsGmReset || recoveredFromLs) {
-        this.adapter.writeGmConfigOnly(clean);
-      }
-      if (needsLsSeed) {
-        this.adapter.seedPublicConfigMirror(clean);
-      }
-      this._config = clean;
-      return clean;
-    }
-
-    saveConfig(nextCfg) {
-      const clean = sanitizeConfig(nextCfg);
-      const saved = this.adapter.writeConfig(clean, { bumpTimestamp: true });
-      this._config = saved;
-      this._emitConfig({ external: false });
-      return saved;
-    }
-
-    setEnabled(enabled) {
-      const fresh = this.reloadConfig();
-      return this.saveConfig({ ...fresh, enabled: Boolean(enabled) });
-    }
-
-    reloadWords() {
-      const { map, corruptKey, needsLegacyMigration } = this.adapter.readWordsRecord();
-      if (corruptKey) this._corruptKey = corruptKey;
-
-      if (needsLegacyMigration) {
-        const migrated = {};
-        const legacy = this.adapter.readLegacyWords();
-        if (legacy && legacy.length) {
-          migrated[pairKey(this._config)] = legacy.filter(x => isValidWord(x));
-        }
-        this.adapter.writeWordsMap(migrated);
-        this._wordsMap = migrated;
-        return migrated;
-      }
-
-      this._wordsMap = map || {};
-      return this._wordsMap;
-    }
-
-    _persistPairWords(list, pair) {
-      const freshMap = { ...this.reloadWords() };
-      freshMap[pair] = list;
-      this.adapter.writeWordsMap(freshMap);
-      this._wordsMap = freshMap;
-      this._emitWords({ external: false });
-    }
-
-    toggleWord(word, tr, read, ctx, url, pair) {
-      const cleanWord = normalizeWordText(word).slice(0, 500);
-      if (!cleanWord) return false;
-      const freshMap = this.reloadWords();
-      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
-        ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const lang = studyLangFromPair(pair);
-      const targetKey = normalizeWordKey(cleanWord, lang);
-      const idx = list.findIndex(x => normalizeWordKey(x.w, lang) === targetKey);
-      let saved = false;
-      if (idx >= 0) {
-        list.splice(idx, 1);
-      } else {
-        list.push({
-          w: cleanWord,
-          tr: String(tr || '').trim().slice(0, 500),
-          read: String(read || '').trim().slice(0, 300),
-          ctx: String(ctx || '').trim().slice(0, 500),
-          url: DOM.parseSafeVideoUrl(url),
-          d: DOM.today(),
-        });
-        saved = true;
-      }
-      this._persistPairWords(list, pair);
-      return saved;
-    }
-
-    enrichSavedWord(word, pair, { tr, read }) {
-      if (!this.hasWord(word, pair)) return false;
-      const freshMap = this.reloadWords();
-      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
-        ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const lang = studyLangFromPair(pair);
-      const target = normalizeWordKey(word, lang);
-      const item = list.find(x => normalizeWordKey(x.w, lang) === target);
-      if (!item) return false;
-      let changed = false;
-      if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
-      if (!item.read && read) { item.read = String(read).trim().slice(0, 300); changed = true; }
-      if (changed) this._persistPairWords(list, pair);
-      return changed;
-    }
-
-    deleteWord(word, pair) {
-      const freshMap = this.reloadWords();
-      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
-        ? freshMap[pair].filter(x => isValidWord(x)) : [];
-      const lang = studyLangFromPair(pair);
-      const targetKey = normalizeWordKey(word, lang);
-      const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
-      this._persistPairWords(nextList, pair);
-      return nextList;
-    }
-
-    clearWords(pair) {
-      this._persistPairWords([], pair);
-    }
-
-    subscribeConfig(listener) {
-      this._configListeners.add(listener);
-      return () => this._configListeners.delete(listener);
-    }
-
-    subscribeWords(listener) {
-      this._wordsListeners.add(listener);
-      return () => this._wordsListeners.delete(listener);
-    }
-
-    _emitConfig(meta = { external: false }) {
-      this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
-    }
-
-    _emitWords(meta = { external: false }) {
-      this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
-    }
-
-    destroy() {
-      if (this._unsubscribeExternal) {
-        this._unsubscribeExternal();
-        this._unsubscribeExternal = null;
-      }
-      this._configListeners.clear();
-      this._wordsListeners.clear();
     }
   }
 
@@ -3185,8 +2735,10 @@
       this.files = [];
     }
 
-    add(filename, textContent) {
-      const data = new TextEncoder().encode(textContent);
+    add(filename, content) {
+      const data = content instanceof Uint8Array
+        ? content
+        : new TextEncoder().encode(String(content ?? ''));
       const nameBytes = new TextEncoder().encode(filename);
       this.files.push({ nameBytes, data });
     }
@@ -3910,12 +3462,17 @@
   // --- src/app.js ---
 
   class YTWordCatcherApp {
-    constructor(lightStyleEl, { store, httpClient, transManager, ttsService } = {}) {
+    constructor(lightStyleEl, { store, httpClient, transManager, ttsService, menuAdapter = null } = {}) {
+      if (!store) throw new Error('YTWordCatcherApp requires a store');
+      if (!httpClient && (!transManager || !ttsService)) {
+        throw new Error('YTWordCatcherApp requires httpClient or custom services');
+      }
       this.lightStyleEl = lightStyleEl || null;
-      this.store = store || new AppStore();
-      this.httpClient = httpClient || new HttpClient();
+      this.store = store;
+      this.httpClient = httpClient || null;
       this.transManager = transManager || new TranslationManager(this.httpClient);
       this.tts = ttsService || new TtsService(this.httpClient);
+      this.menuAdapter = menuAdapter;
 
       this.isFrozen = false;
       this.isPausedByScript = false;
@@ -3925,8 +3482,6 @@
       this.currentTr = '';
       this.currentRead = '';
       this.activeModal = null;
-      this.menuCommandIds = [];
-      this.menuRegistered = false;
 
       const cfg = this.store.getConfig();
       I18n.init(cfg.uiLang);
@@ -4145,20 +3700,12 @@
     }
 
     registerMenuCommands() {
-      if (typeof GM_registerMenuCommand !== 'function') return;
-      if (this.menuRegistered) {
-        if (typeof GM_unregisterMenuCommand !== 'function') return;
-        this.menuCommandIds.forEach(id => {
-          try { GM_unregisterMenuCommand(id); } catch {}
-        });
-        this.menuCommandIds = [];
-      }
-      this.menuCommandIds = [
-        GM_registerMenuCommand(I18n.t('menu_settings'), () => this.openSettingsModal()),
-        GM_registerMenuCommand(I18n.t('menu_vocab'), () => this.openVocabularyModal()),
-        GM_registerMenuCommand(I18n.t('menu_toggle'), () => this.setEnabled(!this.store.getConfig().enabled)),
-      ].filter(id => id !== undefined && id !== null);
-      this.menuRegistered = true;
+      if (!this.menuAdapter || typeof this.menuAdapter.register !== 'function') return;
+      this.menuAdapter.register([
+        { label: I18n.t('menu_settings'), onClick: () => this.openSettingsModal() },
+        { label: I18n.t('menu_vocab'), onClick: () => this.openVocabularyModal() },
+        { label: I18n.t('menu_toggle'), onClick: () => this.setEnabled(!this.store.getConfig().enabled) },
+      ]);
     }
 
     freeze(pauseVideo = false) {
@@ -4253,12 +3800,8 @@
       }
       if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
       if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });
-      if (this.menuCommandIds.length && typeof GM_unregisterMenuCommand === 'function') {
-        this.menuCommandIds.forEach(id => {
-          try { GM_unregisterMenuCommand(id); } catch {}
-        });
-        this.menuCommandIds = [];
-        this.menuRegistered = false;
+      if (this.menuAdapter && typeof this.menuAdapter.clear === 'function') {
+        this.menuAdapter.clear();
       }
       if (this._unsubWords) { this._unsubWords(); this._unsubWords = null; }
       if (this._unsubConfig) { this._unsubConfig(); this._unsubConfig = null; }
@@ -4272,10 +3815,507 @@
     }
   }
 
+  // --- src/storage/app-store.js ---
+
+  /**
+   * In-memory cached state store backed by a pluggable StorageAdapter.
+   * Avoids repeated JSON.parse on hot read paths (hasWord, getWords) while
+   * still refreshing from persistence before writes to prevent cross-tab races.
+   */
+  class AppStore {
+    constructor(adapter, { browserLang } = {}) {
+      if (!adapter) throw new Error('AppStore requires a StorageAdapter instance');
+      this.adapter = adapter;
+      this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
+      this._configListeners = new Set();
+      this._wordsListeners = new Set();
+      this._corruptKey = null;
+
+      this._config = this.reloadConfig();
+      this._wordsMap = this.reloadWords();
+
+      this._unsubscribeExternal = this.adapter.subscribe({
+        onExternalConfig: () => {
+          this._config = this.reloadConfig();
+          this._emitConfig({ external: true });
+        },
+        onExternalWords: () => {
+          this._wordsMap = this.reloadWords();
+          this._emitWords({ external: true });
+        },
+      });
+    }
+
+    getCorruptKey() {
+      return this._corruptKey;
+    }
+
+    getConfig() {
+      return this._config;
+    }
+
+    getPairKey() {
+      return pairKey(this._config);
+    }
+
+    getWordsMap() {
+      return this._wordsMap;
+    }
+
+    getWords(pair) {
+      const list = Object.hasOwn(this._wordsMap, pair) ? this._wordsMap[pair] : null;
+      return Array.isArray(list) ? list.filter(x => isValidWord(x)) : [];
+    }
+
+    hasWord(text, pair) {
+      const lang = studyLangFromPair(pair);
+      const target = normalizeWordKey(text, lang);
+      if (!target) return false;
+      return this.getWords(pair).some(item => normalizeWordKey(item.w, lang) === target);
+    }
+
+    reloadConfig() {
+      const { stored: rawStored, needsGmReset, recoveredFromLs, needsLsSeed } = this.adapter.readConfigRecord();
+      let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
+
+      if (!stored) {
+        const legacy = convertLegacyV5Config(this.adapter.readLegacyConfig());
+        if (legacy) stored = legacy;
+      }
+
+      const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
+      if (!stored) {
+        Object.assign(cfg, detectInitialLanguages(this._browserLang));
+      }
+
+      const clean = sanitizeConfig(cfg);
+      if (needsGmReset || recoveredFromLs) {
+        this.adapter.writeGmConfigOnly(clean);
+      }
+      if (needsLsSeed) {
+        this.adapter.seedPublicConfigMirror(clean);
+      }
+      this._config = clean;
+      return clean;
+    }
+
+    saveConfig(nextCfg) {
+      const clean = sanitizeConfig(nextCfg);
+      const saved = this.adapter.writeConfig(clean, { bumpTimestamp: true });
+      this._config = saved;
+      this._emitConfig({ external: false });
+      return saved;
+    }
+
+    setEnabled(enabled) {
+      const fresh = this.reloadConfig();
+      return this.saveConfig({ ...fresh, enabled: Boolean(enabled) });
+    }
+
+    reloadWords() {
+      const { map, corruptKey, needsLegacyMigration } = this.adapter.readWordsRecord();
+      if (corruptKey) this._corruptKey = corruptKey;
+
+      if (needsLegacyMigration) {
+        const migrated = {};
+        const legacy = this.adapter.readLegacyWords();
+        if (legacy && legacy.length) {
+          migrated[pairKey(this._config)] = legacy.filter(x => isValidWord(x));
+        }
+        this.adapter.writeWordsMap(migrated);
+        this._wordsMap = migrated;
+        return migrated;
+      }
+
+      this._wordsMap = map || {};
+      return this._wordsMap;
+    }
+
+    _persistPairWords(list, pair) {
+      const freshMap = { ...this.reloadWords() };
+      freshMap[pair] = list;
+      this.adapter.writeWordsMap(freshMap);
+      this._wordsMap = freshMap;
+      this._emitWords({ external: false });
+    }
+
+    toggleWord(word, tr, read, ctx, url, pair) {
+      const cleanWord = normalizeWordText(word).slice(0, 500);
+      if (!cleanWord) return false;
+      const freshMap = this.reloadWords();
+      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+        ? freshMap[pair].filter(x => isValidWord(x)) : [];
+      const lang = studyLangFromPair(pair);
+      const targetKey = normalizeWordKey(cleanWord, lang);
+      const idx = list.findIndex(x => normalizeWordKey(x.w, lang) === targetKey);
+      let saved = false;
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push({
+          w: cleanWord,
+          tr: String(tr || '').trim().slice(0, 500),
+          read: String(read || '').trim().slice(0, 300),
+          ctx: String(ctx || '').trim().slice(0, 500),
+          url: DOM.parseSafeVideoUrl(url),
+          d: DOM.today(),
+        });
+        saved = true;
+      }
+      this._persistPairWords(list, pair);
+      return saved;
+    }
+
+    enrichSavedWord(word, pair, { tr, read }) {
+      if (!this.hasWord(word, pair)) return false;
+      const freshMap = this.reloadWords();
+      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+        ? freshMap[pair].filter(x => isValidWord(x)) : [];
+      const lang = studyLangFromPair(pair);
+      const target = normalizeWordKey(word, lang);
+      const item = list.find(x => normalizeWordKey(x.w, lang) === target);
+      if (!item) return false;
+      let changed = false;
+      if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
+      if (!item.read && read) { item.read = String(read).trim().slice(0, 300); changed = true; }
+      if (changed) this._persistPairWords(list, pair);
+      return changed;
+    }
+
+    deleteWord(word, pair) {
+      const freshMap = this.reloadWords();
+      const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+        ? freshMap[pair].filter(x => isValidWord(x)) : [];
+      const lang = studyLangFromPair(pair);
+      const targetKey = normalizeWordKey(word, lang);
+      const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
+      this._persistPairWords(nextList, pair);
+      return nextList;
+    }
+
+    clearWords(pair) {
+      this._persistPairWords([], pair);
+    }
+
+    subscribeConfig(listener) {
+      this._configListeners.add(listener);
+      return () => this._configListeners.delete(listener);
+    }
+
+    subscribeWords(listener) {
+      this._wordsListeners.add(listener);
+      return () => this._wordsListeners.delete(listener);
+    }
+
+    _emitConfig(meta = { external: false }) {
+      this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
+    }
+
+    _emitWords(meta = { external: false }) {
+      this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
+    }
+
+    destroy() {
+      if (this._unsubscribeExternal) {
+        this._unsubscribeExternal();
+        this._unsubscribeExternal = null;
+      }
+      this._configListeners.clear();
+      this._wordsListeners.clear();
+    }
+  }
+
+  // --- src/storage/storage-adapter.js ---
+
+  const LS_STORAGE_KEYS = {
+    CONFIG: 'ywc_config_ls_v1',
+    WORDS: 'ywc_words_ls_v1',
+    WORDS_TS: 'ywc_words_ts_ls_v1',
+  };
+
+  const MAX_LS_VALUE_LENGTH = 2_000_000;
+
+  function hasWordEntries(map) {
+    if (!isPlainObject(map)) return false;
+    return Object.keys(map).some(k => Array.isArray(map[k]) && map[k].length > 0);
+  }
+
+  /**
+   * Persistence adapter combining Tampermonkey/Violentmonkey GM_* storage with
+   * a youtube.com localStorage resilience mirror (strictly excluding deeplKey).
+   */
+  class UserscriptStorageAdapter {
+    constructor(env = {}) {
+      this._gmGet = env.gmGet || ((k, d) => (typeof GM_getValue === 'function' ? GM_getValue(k, d) : d));
+      this._gmSet = env.gmSet || ((k, v) => { if (typeof GM_setValue === 'function') GM_setValue(k, v); });
+      this._gmAddListener = env.gmAddListener || ((k, cb) => (
+        typeof GM_addValueChangeListener === 'function' ? GM_addValueChangeListener(k, cb) : null
+      ));
+      this._gmRemoveListener = env.gmRemoveListener || (id => {
+        if (id !== null && id !== undefined && typeof GM_removeValueChangeListener === 'function') {
+          GM_removeValueChangeListener(id);
+        }
+      });
+      this._ls = env.localStorage !== undefined
+        ? env.localStorage
+        : (typeof window !== 'undefined' ? window.localStorage : null);
+      this._win = env.windowObj !== undefined
+        ? env.windowObj
+        : (typeof window !== 'undefined' ? window : null);
+      this._now = env.now || (() => Date.now());
+    }
+
+    _gmGetWithMeta(key, fallback, { backupCorrupt = false } = {}) {
+      const fb = typeof fallback === 'object' && fallback !== null
+        ? JSON.parse(JSON.stringify(fallback)) : fallback;
+      let raw = null;
+      try {
+        raw = this._gmGet(key, null);
+        if (raw === null || raw === undefined) {
+          return { value: fb, corruptKey: null, corrupted: false };
+        }
+        if (typeof raw !== 'string') {
+          return { value: raw, corruptKey: null, corrupted: false };
+        }
+        return { value: JSON.parse(raw), corruptKey: null, corrupted: false };
+      } catch {
+        let corruptKey = null;
+        if (backupCorrupt && key === STORAGE_KEYS.WORDS && raw !== null) {
+          try {
+            const lastKey = this._gmGet(STORAGE_KEYS.CORRUPT_LAST_KEY, null);
+            const lastRaw = lastKey ? this._gmGet(lastKey, null) : null;
+            if (lastKey && lastRaw === raw) {
+              corruptKey = lastKey;
+            } else {
+              corruptKey = STORAGE_KEYS.CORRUPT_PREFIX + this._now();
+              this._gmSet(corruptKey, raw);
+              this._gmSet(STORAGE_KEYS.CORRUPT_LAST_KEY, corruptKey);
+            }
+          } catch {}
+        }
+        return { value: fb, corruptKey, corrupted: true };
+      }
+    }
+
+    _gmGetParsed(key, fallback) {
+      return this._gmGetWithMeta(key, fallback, { backupCorrupt: false }).value;
+    }
+
+    _gmSetJson(key, val) {
+      try { this._gmSet(key, JSON.stringify(val)); } catch {}
+    }
+
+    _lsGet(key) {
+      try {
+        if (!this._ls) return null;
+        const raw = this._ls.getItem(key);
+        if (typeof raw !== 'string' || raw.length > MAX_LS_VALUE_LENGTH) return null;
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    }
+
+    _lsSet(key, val) {
+      try {
+        if (!this._ls) return;
+        this._ls.setItem(key, JSON.stringify(val));
+      } catch {}
+    }
+
+    _readTrustedLsTs(raw) {
+      const ts = readTimestamp(raw);
+      if (!ts) return 0;
+      // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
+      return ts <= this._now() + 86_400_000 ? ts : 0;
+    }
+
+    readConfigRecord() {
+      const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
+      const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
+      const needsGmReset = corrupted || (gmRaw !== null && !gmStored);
+
+      const lsRaw = this._lsGet(LS_STORAGE_KEYS.CONFIG);
+      const lsStored = isPlainObject(lsRaw) ? lsRaw : null;
+
+      let stored = null;
+      let recoveredFromLs = false;
+
+      if (gmStored && lsStored) {
+        if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
+          // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
+          // Keep deeplKey exclusively from GM storage.
+          stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
+          recoveredFromLs = true;
+        } else {
+          stored = gmStored;
+        }
+      } else if (gmStored) {
+        stored = gmStored;
+      } else if (lsStored) {
+        stored = { ...lsStored, deeplKey: '' };
+        recoveredFromLs = true;
+      }
+
+      return {
+        stored,
+        needsGmReset,
+        recoveredFromLs,
+        needsLsSeed: Boolean(gmStored && !lsStored),
+      };
+    }
+
+    readLegacyConfig() {
+      const raw = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
+      return isPlainObject(raw) ? raw : null;
+    }
+
+    writeConfig(cleanCfg, { bumpTimestamp = true } = {}) {
+      const out = { ...cleanCfg };
+      if (bumpTimestamp) {
+        const prevTs = Math.max(
+          readTimestamp(out._updatedAt),
+          this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
+        );
+        out._updatedAt = Math.max(this._now(), prevTs + 1);
+      }
+      this._gmSetJson(STORAGE_KEYS.CONFIG, out);
+      // Never write deeplKey to localStorage because host page scripts can read it.
+      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
+      return out;
+    }
+
+    writeGmConfigOnly(cleanCfg) {
+      this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
+    }
+
+    seedPublicConfigMirror(cleanCfg) {
+      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
+    }
+
+    readWordsRecord() {
+      const { value: gmRaw, corruptKey } = this._gmGetWithMeta(STORAGE_KEYS.WORDS, null, { backupCorrupt: true });
+      const gmMap = isPlainObject(gmRaw) ? gmRaw : null;
+      const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
+
+      const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
+      const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
+      const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
+
+      if (gmMap === null) {
+        if (lsMap) {
+          this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
+          if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+          return { map: lsMap, corruptKey, needsLegacyMigration: false };
+        }
+        return { map: null, corruptKey, needsLegacyMigration: true };
+      }
+
+      if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
+        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
+        if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+        return { map: lsMap, corruptKey, needsLegacyMigration: false };
+      }
+
+      if (!lsMap && hasWordEntries(gmMap)) {
+        this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
+        if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
+      }
+
+      return { map: gmMap, corruptKey, needsLegacyMigration: false };
+    }
+
+    readLegacyWords() {
+      const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
+      return Array.isArray(legacy) ? legacy : null;
+    }
+
+    writeWordsMap(map) {
+      const prevTs = Math.max(
+        readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
+        this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
+      );
+      const ts = Math.max(this._now(), prevTs + 1);
+      this._gmSetJson(STORAGE_KEYS.WORDS, map);
+      this._gmSetJson(STORAGE_KEYS.WORDS_TS, ts);
+      this._lsSet(LS_STORAGE_KEYS.WORDS, map);
+      this._lsSet(LS_STORAGE_KEYS.WORDS_TS, ts);
+    }
+
+    subscribe({ onExternalConfig, onExternalWords }) {
+      const cleanups = [];
+
+      if (onExternalConfig) {
+        const cfgId = this._gmAddListener(STORAGE_KEYS.CONFIG, (_name, _oldVal, _newVal, remote) => {
+          if (remote) { try { onExternalConfig(); } catch {} }
+        });
+        if (cfgId !== null && cfgId !== undefined) {
+          cleanups.push(() => this._gmRemoveListener(cfgId));
+        }
+      }
+
+      if (onExternalWords) {
+        const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, _newVal, remote) => {
+          if (remote) { try { onExternalWords(); } catch {} }
+        });
+        if (wordsId !== null && wordsId !== undefined) {
+          cleanups.push(() => this._gmRemoveListener(wordsId));
+        }
+      }
+
+      if (this._win && typeof this._win.addEventListener === 'function') {
+        const onStorage = e => {
+          if (onExternalConfig && e.key === LS_STORAGE_KEYS.CONFIG) {
+            try { onExternalConfig(); } catch {}
+          } else if (onExternalWords && e.key === LS_STORAGE_KEYS.WORDS) {
+            try { onExternalWords(); } catch {}
+          }
+        };
+        this._win.addEventListener('storage', onStorage);
+        cleanups.push(() => this._win.removeEventListener('storage', onStorage));
+      }
+
+      return () => cleanups.forEach(fn => { try { fn(); } catch {} });
+    }
+  }
+
   // --- src/main.js ---
 
+  function createGmMenuAdapter() {
+    let commandIds = [];
+    let registered = false;
+    return {
+      register(items) {
+        if (typeof GM_registerMenuCommand !== 'function') return;
+        if (registered) {
+          if (typeof GM_unregisterMenuCommand !== 'function') return;
+          commandIds.forEach(id => { try { GM_unregisterMenuCommand(id); } catch {} });
+          commandIds = [];
+        }
+        commandIds = items
+          .map(item => GM_registerMenuCommand(item.label, item.onClick))
+          .filter(id => id !== undefined && id !== null);
+        registered = true;
+      },
+      clear() {
+        if (commandIds.length && typeof GM_unregisterMenuCommand === 'function') {
+          commandIds.forEach(id => { try { GM_unregisterMenuCommand(id); } catch {} });
+          commandIds = [];
+          registered = false;
+        }
+      },
+    };
+  }
+
   const lightStyleEl = StyleInjector.inject();
-  new YTWordCatcherApp(lightStyleEl);
+  const store = new AppStore(new UserscriptStorageAdapter());
+  const httpClient = new HttpClient(opts => GM_xmlhttpRequest(opts));
+
+  new YTWordCatcherApp(lightStyleEl, {
+    store,
+    httpClient,
+    menuAdapter: createGmMenuAdapter(),
+  });
 
   try {
     speechSynthesis.getVoices();

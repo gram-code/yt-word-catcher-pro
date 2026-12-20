@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-ywc-theme="youtube">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YT Word Catcher Pro</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="ywc-popup">
+    <header class="ywc-popup-head">
+      <div class="ywc-popup-brand">
+        <img src="icons/icon-32.png" alt="" width="22" height="22" />
+        <span id="ywc-pop-title" class="ywc-popup-title">YT Word Catcher Pro</span>
+      </div>
+      <span id="ywc-pop-ver" class="ywc-popup-ver"></span>
+    </header>
+
+    <label class="ywc-popup-toggle">
+      <input id="ywc-pop-enabled" type="checkbox" checked />
+      <span id="ywc-pop-enabled-label">Interactive subtitles enabled</span>
+    </label>
+
+    <section class="ywc-popup-langs">
+      <div class="ywc-popup-field">
+        <label id="ywc-pop-study-label" for="ywc-pop-study">Study language</label>
+        <select id="ywc-pop-study"></select>
+      </div>
+      <div class="ywc-popup-field">
+        <label id="ywc-pop-native-label" for="ywc-pop-native">Your language</label>
+        <select id="ywc-pop-native"></select>
+      </div>
+    </section>
+
+    <div class="ywc-popup-actions">
+      <button id="ywc-pop-vocab" type="button" class="ywc-popup-btn ywc-popup-btn-primary">Vocabulary</button>
+      <button id="ywc-pop-settings" type="button" class="ywc-popup-btn">Settings</button>
+    </div>
+
+    <p id="ywc-pop-status" class="ywc-popup-status"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

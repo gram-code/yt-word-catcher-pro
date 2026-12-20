@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config/constants.js';
+import { DEFAULT_CONFIG, STORAGE_KEYS } from '../src/config/constants.js';
 import { AppStore } from '../src/storage/app-store.js';
-import { LS_STORAGE_KEYS, MAX_LS_VALUE_LENGTH, STORAGE_KEYS, UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
+import { LS_STORAGE_KEYS, MAX_LS_VALUE_LENGTH, UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
 
 function createMockEnv({ gm = {}, ls = {}, nowStart = 1_700_000_000_000 } = {}) {
   let gmStore = { ...gm };

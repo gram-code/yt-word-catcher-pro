@@ -1,8 +1,7 @@
 import { LANGUAGES } from '../config/constants.js';
-import { HttpClient } from './http-client.js';
 
 export class TtsService {
-  constructor(httpClient = new HttpClient()) {
+  constructor(httpClient) {
     this.http = httpClient;
     this.cache = new Map();
     this.CACHE_MAX = 30;

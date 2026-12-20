@@ -55,6 +55,26 @@ export const DEFAULT_CONFIG = {
 export const PAIR_RE = /^[a-z]{2,3}-[a-z]{2,3}$/;
 export const DEEPL_KEY_RE = /^[A-Za-z0-9\-:]+$/;
 
+export const STORAGE_KEYS = {
+  WORDS: 'ywc_words_v7',
+  WORDS_TS: 'ywc_words_ts_v1',
+  CONFIG: 'ywc_config_v7',
+  CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
+  LEGACY_WORDS: 'ywc_words_v5',
+  LEGACY_CONFIG: 'ywc_config_v5',
+  CORRUPT_PREFIX: 'ywc_words_v7_corrupt_',
+};
+
+export const ALLOWED_API_HOSTS = [
+  'translate.googleapis.com',
+  'translate.google.com',
+  'edge.microsoft.com',
+  'api-edge.cognitive.microsofttranslator.com',
+  'api.mymemory.translated.net',
+  'api-free.deepl.com',
+  'api.deepl.com',
+];
+
 export const CAPTION_JUNK = [
   /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
   /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,

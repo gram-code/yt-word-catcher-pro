@@ -1,0 +1,157 @@
+:root[data-ywc-theme="classic"] {
+  --ywc-bg: #18181b; --ywc-panel: #27272a; --ywc-panel-h: #3f3f46; --ywc-fg: #f4f4f5;
+  --ywc-mut: #a1a1aa; --ywc-acc: #ffd600; --ywc-acc-fg: #000; --ywc-brd: #3f3f46;
+}
+:root[data-ywc-theme="youtube"] {
+  --ywc-bg: #0f0f0f; --ywc-panel: #212121; --ywc-panel-h: #3d3d3d; --ywc-fg: #f1f1f1;
+  --ywc-mut: #aaa; --ywc-acc: #fff; --ywc-acc-fg: #0f0f0f; --ywc-brd: #303030;
+}
+:root[data-ywc-theme="light"] {
+  --ywc-bg: #ffffff; --ywc-panel: #f2f2f2; --ywc-panel-h: #e5e5e5; --ywc-fg: #0f0f0f;
+  --ywc-mut: #606060; --ywc-acc: #065fd4; --ywc-acc-fg: #fff; --ywc-brd: #e0e0e0;
+}
+:root[data-ywc-theme="midnight"] {
+  --ywc-bg: #000000; --ywc-panel: #101010; --ywc-panel-h: #1f1f1f; --ywc-fg: #eaeaea;
+  --ywc-mut: #8a8a8a; --ywc-acc: #00e5a0; --ywc-acc-fg: #000; --ywc-brd: #242424;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  width: 300px;
+  background: var(--ywc-bg);
+  color: var(--ywc-fg);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.ywc-popup {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ywc-popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ywc-popup-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ywc-popup-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ywc-popup-ver {
+  font-size: 11px;
+  color: var(--ywc-mut);
+  background: var(--ywc-panel);
+  border: 1px solid var(--ywc-brd);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.ywc-popup-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--ywc-panel);
+  border: 1px solid var(--ywc-brd);
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ywc-popup-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ywc-acc);
+  cursor: pointer;
+}
+
+.ywc-popup-langs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ywc-popup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ywc-popup-field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ywc-mut);
+}
+
+.ywc-popup-field select {
+  width: 100%;
+  background: var(--ywc-panel);
+  color: var(--ywc-fg);
+  border: 1px solid var(--ywc-brd);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.ywc-popup-field select:focus {
+  outline: none;
+  border-color: var(--ywc-acc);
+}
+
+.ywc-popup-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ywc-popup-btn {
+  flex: 1 1 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ywc-brd);
+  background: var(--ywc-panel);
+  color: var(--ywc-fg);
+  font: 600 12px/1 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ywc-popup-btn:hover:not(:disabled) {
+  background: var(--ywc-panel-h);
+}
+
+.ywc-popup-btn-primary {
+  background: var(--ywc-acc);
+  color: var(--ywc-acc-fg);
+  border-color: var(--ywc-acc);
+}
+
+.ywc-popup-btn-primary:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.ywc-popup-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ywc-popup-status {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ywc-mut);
+  text-align: center;
+  display: none;
+}

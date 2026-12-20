@@ -1,14 +1,14 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-10.4-blue" alt="Version 10.4" height="20" />
+  <img src="https://img.shields.io/badge/version-11.0-blue" alt="Version 11.0" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
-  <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
+  <img src="https://img.shields.io/badge/targets-Userscript%20%7C%20Chrome%20%7C%20Firefox%20%7C%20Safari-orange" alt="Userscript | Chrome | Firefox | Safari" height="20" />
   <img src="https://img.shields.io/badge/built-Vibe--Coded%20with%20AI-blueviolet" alt="Vibe-Coded with AI" height="20" />
 </p>
 
-A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder as a single, zero-dependency userscript. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, and export decks to Anki.
+A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder built from a single zero-dependency codebase targeting **Userscript**, **Chrome (MV3)**, **Firefox (MV3)**, and **Safari Web Extension**. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, and export decks to Anki.
 
 ---
 
@@ -58,6 +58,16 @@ Why you can still inspect and trust it:
 >
 > Reload any already-open YouTube tabs after changing extension permissions.
 
+### Browser Extensions (Chrome, Firefox, Safari)
+
+Build all browser extension targets from source (`npm run build:extensions`), then load locally:
+
+- **Chrome / Edge / Brave (MV3):** Open `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select `dist/chrome`.
+- **Firefox (MV3):** Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `dist/firefox/manifest.json`.
+- **Safari (macOS / iOS):** Run `npm run build:safari:xcode` (requires macOS + Xcode) and open `dist/safari-xcode/YT Word Catcher Pro/YT Word Catcher Pro.xcodeproj` (see [`extension/targets/safari/README.md`](./extension/targets/safari/README.md)).
+
+To package store-ready `.zip` archives into `dist/packages/`, run `npm run pack:extensions`.
+
 ---
 
 ## Privacy & External Services
@@ -101,27 +111,45 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 
 ## Development & Architecture
 
-The project uses native ES modules with **zero npm dependencies** (requires Node.js 20+):
+The project uses native ES modules with **zero npm dependencies** (requires Node.js 20+) and builds all 4 distribution targets from one shared core:
 
 ```text
 src/
-├── meta.user.js              # Userscript metadata banner
-├── config/constants.js       # Languages, themes, font allowlist, YouTube selectors
-├── domain/schema.js          # Pure config validation, migrations, secret stripping
-├── i18n/                     # 5 locale dictionaries (en, ru, es, de, fr) + I18n
-├── utils/                    # DOM helpers, ZipWriter (UTF-8 + CRC32), AnkiExporter
-├── storage/                  # UserscriptStorageAdapter (GM + LS), cached AppStore
-├── services/                 # HttpClient (AbortSignal + anonymous), providers, TtsService
-├── ui/                       # Styles, closed Shadow DOM modals/toasts, overlay, popup, player bar
-├── youtube/youtube-adapter.js # YouTube DOM observers, SPA navigation, caption extraction
-├── app.js                    # Application coordinator
-└── main.js                   # Entry point
+├── meta.user.js                # Userscript metadata banner
+├── config/constants.js         # Languages, themes, storage keys, API host allowlist, selectors
+├── domain/schema.js            # Pure config validation, migrations, Unicode/locale normalization
+├── i18n/                       # 5 locale dictionaries (en, ru, es, de, fr) + I18n
+├── utils/                      # DOM helpers, ZipWriter (UTF-8 + CRC32), AnkiExporter
+├── storage/                    # Cached AppStore + UserscriptStorageAdapter (GM + LS fallback)
+├── services/                   # HttpClient (AbortSignal + anonymous), providers, TtsService
+├── ui/                         # Styles, closed Shadow DOM modals/toasts, overlay, selection, popup
+├── youtube/youtube-adapter.js  # YouTube DOM observers, SPA/Shorts navigation, caption extraction
+├── app.js                      # Platform-agnostic application coordinator
+└── main.js                     # Userscript entry point
+
+extension/
+├── shared/                     # Toolbar popup (HTML/CSS), PNG icons (16/32/48/128), DNR TTS rule
+├── src/                        # browser-api, ExtensionStorageAdapter, background HTTP proxy, content & popup entries
+└── targets/                    # Per-browser manifests (chrome, firefox, safari) + Safari Xcode guide
+
+scripts/
+├── bundler-core.mjs            # Shared zero-dep ES module bundler with top-level collision guard
+├── build-userscript.mjs        # Builds yt-word-catcher-pro.user.js
+├── build-extensions.mjs        # Builds dist/{chrome,firefox,safari} (+ --pack .zip archives)
+├── build-safari-xcode.mjs      # Wraps dist/safari into dist/safari-xcode via xcrun
+└── generate-icons.mjs          # Deterministic RGBA PNG icon generator
 ```
 
 ```bash
-npm run build   # Bundle src/ -> yt-word-catcher-pro.user.js (unminified)
-npm test        # Run built-in Node test suite (tests/*.test.mjs)
-npm run check   # Build + syntax check + tests
+npm run build              # Build userscript + Chrome, Firefox, and Safari extensions
+npm run build:userscript   # Build yt-word-catcher-pro.user.js only
+npm run build:chrome       # Build dist/chrome
+npm run build:firefox      # Build dist/firefox
+npm run build:safari       # Build dist/safari
+npm run build:safari:xcode # Generate Safari Xcode wrapper in dist/safari-xcode (macOS)
+npm run pack:extensions    # Build and zip dist/packages/*.zip
+npm test                   # Run built-in Node test suite (tests/*.test.mjs)
+npm run check              # Build all targets + syntax checks + full test suite
 ```
 
 ---

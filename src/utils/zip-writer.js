@@ -15,8 +15,10 @@ export class ZipWriter {
     this.files = [];
   }
 
-  add(filename, textContent) {
-    const data = new TextEncoder().encode(textContent);
+  add(filename, content) {
+    const data = content instanceof Uint8Array
+      ? content
+      : new TextEncoder().encode(String(content ?? ''));
     const nameBytes = new TextEncoder().encode(filename);
     this.files.push({ nameBytes, data });
   }
