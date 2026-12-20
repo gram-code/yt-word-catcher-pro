@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        9.0
+// @version        9.1
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -25,6 +25,7 @@
 // @grant          GM_addValueChangeListener
 // @grant          GM_removeValueChangeListener
 // @grant          GM_registerMenuCommand
+// @grant          GM_unregisterMenuCommand
 // @connect        translate.googleapis.com
 // @connect        translate.google.com
 // @connect        edge.microsoft.com
@@ -157,7 +158,7 @@
         prov_default: 'Primary', prov_up: 'Move up', prov_down: 'Move down',
         tts_sec: 'Text-to-Speech Priority',
         tts_order_hint: 'Use ▲▼ to prioritize voice engines. Online voices fall back to system speech on error.',
-        tts_google: 'Google Cloud Voice',
+        tts_google: 'Google Translate TTS',
         tts_google_hint: 'High-quality natural voice streaming (online).',
         tts_os: 'System Synthesizer',
         tts_os_hint: 'Native device speech engine (instant, offline).',
@@ -248,7 +249,7 @@
         prov_default: 'Основной', prov_up: 'Выше', prov_down: 'Ниже',
         tts_sec: 'Приоритет синтеза речи (TTS)',
         tts_order_hint: 'Используйте ▲▼ для сортировки. При сетевом сбое скрипт переключится на системный голос.',
-        tts_google: 'Google Cloud Голос',
+        tts_google: 'Google Translate TTS',
         tts_google_hint: 'Естественный диктор высокой чёткости (онлайн).',
         tts_os: 'Системный синтезатор',
         tts_os_hint: 'Встроенный речевой движок устройства (офлайн).',
@@ -340,7 +341,7 @@
         prov_default: 'Principal', prov_up: 'Subir', prov_down: 'Bajar',
         tts_sec: 'Prioridad de voz (TTS)',
         tts_order_hint: 'Usa ▲▼ para ordenar voces. En caso de fallo se utiliza la voz del sistema.',
-        tts_google: 'Voz Google Cloud',
+        tts_google: 'Google Translate TTS',
         tts_google_hint: 'Pronunciación fluida y natural (en línea).',
         tts_os: 'Voz del sistema',
         tts_os_hint: 'Sintetizador integrado del dispositivo (offline).',
@@ -431,7 +432,7 @@
         prov_default: 'Standard', prov_up: 'Nach oben', prov_down: 'Nach unten',
         tts_sec: 'Sprachausgabe-Priorität (TTS)',
         tts_order_hint: 'Mit ▲▼ Stimmen sortieren. Bei Offline-Status wird der Systemstandard genutzt.',
-        tts_google: 'Google Cloud Voice',
+        tts_google: 'Google Translate TTS',
         tts_google_hint: 'Natürliche und flüssige Online-Aussprache.',
         tts_os: 'Systemstimme',
         tts_os_hint: 'Lokale Sprachausgabe des Geräts (offline verfügbar).',
@@ -522,7 +523,7 @@
         prov_default: 'Principal', prov_up: 'Monter', prov_down: 'Descendre',
         tts_sec: 'Priorité de synthèse vocale (TTS)',
         tts_order_hint: 'Triez avec ▲▼. Si la voix en ligne échoue, la synthèse système prend le relais.',
-        tts_google: 'Voix Google Cloud',
+        tts_google: 'Google Translate TTS',
         tts_google_hint: 'Prononciation fluide et naturelle (en ligne).',
         tts_os: 'Synthèse vocale système',
         tts_os_hint: 'Moteur vocal natif de l\'appareil (hors-ligne).',
@@ -2350,6 +2351,9 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       this.clearConfirmTimer = null;
       this.pairPills = new Map();
       this.exportTa = null;
+      this.btnCopy = null;
+      this.btnDl = null;
+      this.btnDlAll = null;
       this.btnClear = null;
       this.wordsMap = StorageService.loadWordsMap();
       this.pair = StorageService.pairKey(app.config);
@@ -2392,9 +2396,14 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
         this.list.forEach(x => lines.push(this.entryToLine(x)));
         this.exportTa.value = lines.join('\n');
       }
-      if (this.btnClear) {
-        this.btnClear.disabled = this.list.length === 0;
-      }
+      const isEmpty = this.list.length === 0;
+      const hasAnyWords = Object.keys(this.wordsMap).some(
+        k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].length > 0
+      );
+      if (this.btnCopy) this.btnCopy.disabled = isEmpty;
+      if (this.btnDl) this.btnDl.disabled = isEmpty;
+      if (this.btnDlAll) this.btnDlAll.disabled = !hasAnyWords;
+      if (this.btnClear) this.btnClear.disabled = isEmpty;
     }
 
     switchPair(pair) {
@@ -2504,10 +2513,12 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
         const item = shuffled[idx];
         if (!item) return;
         const targetLower = (item.w || '').trim().toLowerCase();
-        const nextList = this.list.filter(x => x !== item && (x.w || '').trim().toLowerCase() !== targetLower);
+        // Filter against fresh storage to avoid overwriting words saved in other tabs.
+        const freshList = StorageService.loadWords(this.pair);
+        const nextList = freshList.filter(x => (x.w || '').trim().toLowerCase() !== targetLower);
         StorageService.saveWords(nextList, this.pair);
         this.list = nextList;
-        this.wordsMap[this.pair] = nextList;
+        this.wordsMap = StorageService.loadWordsMap();
         this.updatePairPill(this.pair);
         this.refreshExportContent();
         if (this.app.popup.isOpen() && this.app.currentWord && this.pair === this.app.pairKey()) {
@@ -2598,7 +2609,9 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 
       const exBar = DOM.el('div', 'ywc-foot');
       const btnCopy = DOM.el('button', 'ywc-btn', I18n.t('btn_copy'));
+      this.btnCopy = btnCopy;
       btnCopy.onclick = async () => {
+        if (this.list.length === 0) return;
         let copied = false;
         try {
           await navigator.clipboard.writeText(ta.value);
@@ -2617,13 +2630,16 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       };
 
       const btnDl = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_dl_anki'));
+      this.btnDl = btnDl;
       btnDl.onclick = () => {
+        if (this.list.length === 0) return;
         const safePair = PAIR_RE.test(this.pair) ? this.pair : 'deck';
         const blob = new Blob([ta.value], { type: 'text/plain;charset=utf-8' });
         this.downloadBlob(blob, `anki-${safePair}.txt`);
       };
 
       const btnDlAll = DOM.el('button', 'ywc-btn', I18n.t('btn_dl_all'));
+      this.btnDlAll = btnDlAll;
       btnDlAll.onclick = () => {
         const map = StorageService.loadWordsMap();
         const zip = new ZipWriter();
@@ -2733,6 +2749,8 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       this.bootTimeout = null;
       this.isModalOpen = false;
       this.activeModal = null;
+      this.menuCommandIds = [];
+      this.menuRegistered = false;
 
       this.overlay = new SubtitleOverlay(this.config);
       this.popup = new TranslationPopup({
@@ -2770,7 +2788,15 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       }
       if (!enabled) {
         this.overlay.container.style.display = 'none';
-      } else if (!this.isFrozen) {
+        return;
+      }
+      if (this.isFrozen) {
+        if (this.overlay.currentText) {
+          this.overlay.container.style.display = 'block';
+        } else {
+          this.updateSubtitles(true);
+        }
+      } else {
         this.overlay.reset();
         this.updateSubtitles();
       }
@@ -2808,11 +2834,39 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
     }
 
     pairKey() { return StorageService.pairKey(this.config); }
-    updateLocalization() { this.playerBar.updateTitles(); this.popup.updateLocalization(); }
+    updateLocalization() {
+      this.playerBar.updateTitles();
+      this.popup.updateLocalization();
+      this.registerMenuCommands();
+    }
+
+    registerMenuCommands() {
+      if (typeof GM_registerMenuCommand !== 'function') return;
+      if (this.menuRegistered) {
+        if (typeof GM_unregisterMenuCommand !== 'function') return;
+        this.menuCommandIds.forEach(id => {
+          try { GM_unregisterMenuCommand(id); } catch {}
+        });
+        this.menuCommandIds = [];
+      }
+      this.menuCommandIds = [
+        GM_registerMenuCommand(I18n.t('menu_settings'), () => this.openModal(SettingsModal)),
+        GM_registerMenuCommand(I18n.t('menu_vocab'), () => this.openModal(VocabularyModal)),
+        GM_registerMenuCommand(I18n.t('menu_toggle'), () => this.setEnabled(!this.config.enabled)),
+      ].filter(id => id !== undefined && id !== null);
+      this.menuRegistered = true;
+    }
 
     destroy() {
       this.ac.abort();
       if (this.activeModal) this.activeModal.close();
+      if (this.menuCommandIds.length && typeof GM_unregisterMenuCommand === 'function') {
+        this.menuCommandIds.forEach(id => {
+          try { GM_unregisterMenuCommand(id); } catch {}
+        });
+        this.menuCommandIds = [];
+        this.menuRegistered = false;
+      }
       if (this.video && this.onPlayHandler) {
         this.video.removeEventListener('play', this.onPlayHandler);
         this.video = null;
@@ -2964,20 +3018,21 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       }, { signal });
     }
 
-    updateSubtitles() {
-      if (!this.config.enabled) {
+    updateSubtitles(force = false) {
+      if (!force && !this.config.enabled) {
         this.overlay.container.style.display = 'none';
         return;
       }
-      if (!this.capBox) { this.overlay.render([], this.isFrozen); return; }
+      const frozen = force ? false : this.isFrozen;
+      if (!this.capBox) { this.overlay.render([], frozen); return; }
       const lines = [...this.capBox.querySelectorAll('.caption-visual-line')]
         .map(l => l.textContent.replace(/\s+/g, ' ').trim())
         .filter(t => t && !isCaptionJunk(t));
-      if (lines.length) { this.overlay.render(lines, this.isFrozen); return; }
+      if (lines.length) { this.overlay.render(lines, frozen); return; }
       const segs = [...this.capBox.querySelectorAll('.ytp-caption-segment')]
         .map(s => s.textContent.trim())
         .filter(t => t && !isCaptionJunk(t));
-      this.overlay.render(segs.length ? [segs.join(' ')] : [], this.isFrozen);
+      this.overlay.render(segs.length ? [segs.join(' ')] : [], frozen);
     }
 
     initPlayerObserver() {
@@ -3000,9 +3055,11 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
         app.bootTimeout = null;
       };
 
+      const isPlayerRoute = () => /^\/(watch|shorts|live|embed)\b/.test(location.pathname);
+
       // Fallback observer for YouTube SPA navigation when #movie_player mounts late.
       const startBootObserver = () => {
-        if (app.bootObserver || !document.body) return;
+        if (app.bootObserver || !document.body || !isPlayerRoute()) return;
         app.bootObserver = new MutationObserver(() => schedulePlayer(checkPlayer));
         app.bootObserver.observe(document.body, { childList: true, subtree: true });
         clearTimeout(app.bootTimeout);
@@ -3025,7 +3082,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       };
 
       function checkPlayer() {
-        const playerContainer = document.querySelector('#movie_player') || document.querySelector('.html5-video-player');
+        const playerContainer = document.getElementById('movie_player') || document.querySelector('.html5-video-player');
         if (!playerContainer) {
           startBootObserver();
           return;
@@ -3067,11 +3124,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
       window.addEventListener('load', checkPlayer, { signal });
       checkPlayer();
 
-      if (typeof GM_registerMenuCommand === 'function') {
-        GM_registerMenuCommand(I18n.t('menu_settings'), () => this.openModal(SettingsModal));
-        GM_registerMenuCommand(I18n.t('menu_vocab'), () => this.openModal(VocabularyModal));
-        GM_registerMenuCommand(I18n.t('menu_toggle'), () => this.setEnabled(!this.config.enabled));
-      }
+      this.registerMenuCommands();
     }
   }
 
