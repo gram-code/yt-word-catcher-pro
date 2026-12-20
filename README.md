@@ -3,11 +3,12 @@
 <p>
   <img src="https://img.shields.io/badge/version-9.0-blue" alt="Version 9.0" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
+  <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
   <img src="https://img.shields.io/badge/built-Vibe--Coded%20with%20AI-blueviolet" alt="Vibe-Coded with AI" height="20" />
 </p>
 
-An interactive YouTube subtitle translator and vocabulary builder as a single, zero-dependency userscript. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, and export decks to Anki.
+A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder as a single, zero-dependency userscript. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, and export decks to Anki.
 
 <!-- Add screenshots or a short demo GIF here before publishing -->
 
@@ -44,8 +45,8 @@ Why you can still inspect and trust it:
    - [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Firefox, Edge, Safari)
    - [Violentmonkey](https://violentmonkey.github.io/) (Chrome, Firefox, Edge)
 2. Install the script:
+   - **From GreasyFork (Recommended):** Install directly from [GreasyFork](https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro).
    - **From GitHub:** Open [`yt-word-catcher-pro.user.js`](https://raw.githubusercontent.com/gram-code/yt-word-catcher-pro/main/yt-word-catcher-pro.user.js) — your userscript manager will prompt you to install it.
-   - **From GreasyFork:** *(Add your GreasyFork link here once published.)*
    - **Manual:** Copy the contents of [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) into a new script in Tampermonkey or Violentmonkey and save.
 3. Open any YouTube video with captions enabled (`CC`), click a word in the subtitles, or click the book icon in the YouTube player bar to open your Vocabulary & Settings.
 
