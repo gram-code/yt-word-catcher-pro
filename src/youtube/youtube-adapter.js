@@ -1,4 +1,4 @@
-import { isCaptionJunk, YT_SELECTORS } from '../config/constants.js';
+import { isCaptionJunk, isNoSpaceLang, YT_SELECTORS } from '../config/constants.js';
 
 /**
  * Encapsulates all YouTube-specific DOM selectors, SPA navigation hooks,
@@ -17,6 +17,11 @@ export class YouTubeAdapter {
     this.bootObserver = null;
     this.bootTimeout = null;
     this._customCaptionsActive = true;
+    this._studyLang = 'en';
+  }
+
+  setStudyLang(lang) {
+    this._studyLang = lang || 'en';
   }
 
   _makeScheduler() {
@@ -68,6 +73,7 @@ export class YouTubeAdapter {
 
     const onRouteChange = () => {
       this._stopBootObserver();
+      this.callbacks.onNavigate?.();
       this.checkPlayer();
     };
 
@@ -116,7 +122,7 @@ export class YouTubeAdapter {
     }
   }
 
-  readCaptions() {
+  readCaptions(lang = this._studyLang) {
     if (!this.capBox) return [];
     const lines = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_LINE)]
       .map(l => l.textContent.replace(/\s+/g, ' ').trim())
@@ -125,7 +131,7 @@ export class YouTubeAdapter {
     const segs = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_SEGMENT)]
       .map(s => s.textContent.trim())
       .filter(t => t && !isCaptionJunk(t));
-    return segs.length ? [segs.join(' ')] : [];
+    return segs.length ? [segs.join(isNoSpaceLang(lang) ? '' : ' ')] : [];
   }
 
   pauseIfPlaying() {

@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-10.1-blue" alt="Version 10.1" height="20" />
+  <img src="https://img.shields.io/badge/version-10.2-blue" alt="Version 10.2" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/userscript-Tampermonkey%20%7C%20Violentmonkey-orange" alt="Tampermonkey | Violentmonkey" height="20" />
@@ -78,7 +78,7 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 
 ### Local Storage & API Key Security
 
-- **Userscript manager storage + `localStorage` fallback:** Your saved vocabulary, preferences, and optional DeepL API key are stored locally in your userscript manager's storage (`GM_getValue` / `GM_setValue`), never sent to any author-controlled server. Non-sensitive preferences (languages, theme, typography, provider order) and saved vocabulary are also mirrored to `youtube.com` `localStorage` as a resilience fallback for browsers where userscript storage can reset on reload or update (such as Tampermonkey on Safari). **Your DeepL API key is never written to `localStorage`** and stays strictly inside userscript manager storage. (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
+- **Userscript manager storage + `localStorage` fallback:** Your saved vocabulary, preferences, and optional DeepL API key are stored locally in your userscript manager's storage (`GM_getValue` / `GM_setValue`), never sent to any author-controlled server. Non-sensitive preferences (languages, theme, typography, provider order) and saved vocabulary are also mirrored to `youtube.com` `localStorage` as a resilience fallback for browsers where userscript storage can reset on reload or update (such as Tampermonkey on Safari). **Your DeepL API key is never written to `localStorage`** and stays strictly inside userscript manager storage. Saved video timestamp links are restricted to `https://` YouTube domains (`youtu.be` / `youtube.com`). (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
 - **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL API key field) and toast notifications are rendered inside a `closed` Shadow DOM to keep them isolated from YouTube's Light DOM.
 - **No cookie forwarding:** Every outbound request uses `anonymous: true` so browser cookies are never leaked to external translation or TTS endpoints.
 - **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public translation database. MyMemory cannot currently be disabled, so placing reliable providers (or a personal DeepL API key) ahead of it reduces the chance of falling back to MyMemory.
@@ -90,6 +90,10 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 - **Unofficial endpoints (Google & MS Bing):** Google Translate, Google Translate TTS, and Microsoft Edge/Bing rely on unofficial web endpoints and may occasionally rate-limit or temporarily block requests. For the highest translation stability and accuracy, configure a free personal [DeepL API Free](https://www.deepl.com/pro-api) key.
 - **Desktop YouTube only:** Built for desktop `www.youtube.com` / `youtube.com`. Mobile YouTube (`m.youtube.com`) and Shorts players with non-standard caption containers are not supported.
 - **No built-in SRS algorithm:** The included flashcards provide a simple shuffled review mode rather than a Spaced Repetition System (SRS). For full spaced repetition scheduling, export your decks to [Anki](https://apps.ankiweb.net/) using the built-in `.txt` or `.zip` export.
+- **Asian languages (CJK — Japanese, Chinese, Korean):**
+  - **Transliteration (Romaji / Pinyin / Romanization):** Provided only by Google Translate (not available when DeepL or MS Bing is the active responder). For Japanese, Google returns Romaji rather than Furigana/Hiragana.
+  - **Word segmentation:** Uses the browser's native `Intl.Segmenter` without heavy morphological dictionaries. In Japanese, inflected verb/adjective endings may split from stems (drag-select to translate the full word/phrase); in Korean, tokens keep attached particles/endings as distinct dictionary entries.
+  - **Chinese variant:** Configured for Simplified Chinese (`zh-CN` / `zh-Hans`). Traditional Chinese captions are understood on input, while translations to Chinese and TTS output Simplified Chinese / Mandarin.
 - **Browser storage volatility:** Userscript storage can be cleared if you uninstall your userscript manager or reset browser profiles. Back up your vocabulary regularly via **Export All Decks (.zip)**.
 
 ---

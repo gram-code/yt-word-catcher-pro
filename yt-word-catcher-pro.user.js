@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        10.1
+// @version        10.2
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -61,6 +61,9 @@
   const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
   const TRANS_LANGS = Object.keys(LANGUAGES);
 
+  const isNoSpaceLang = lang => lang === 'ja' || lang === 'zh';
+  const toHtmlLang = lang => (lang === 'zh' ? 'zh-Hans' : (Object.hasOwn(LANGUAGES, lang) ? lang : 'en'));
+
   const FONT_PRESETS = [
     { id: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', nameKey: 'font_sys' },
     { id: '"Roboto", Arial, sans-serif', nameKey: 'font_roboto' },
@@ -99,6 +102,9 @@
     /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
     /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,
     /klicke für einstellungen/i, /cliquez pour les paramètres/i,
+    /自動生成/, /設定をクリック/,
+    /自动生成/, /自動產生/, /点击以进行设置/, /按一下即可開啟設定/,
+    /자동\s*생성/, /설정을\s*보려면\s*클릭/,
   ];
   const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 
@@ -122,8 +128,14 @@
     'sostantivo': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
     'substantivo': 'pos_noun', 'adjetivo': 'pos_adj', 'advérbio': 'pos_adv',
     '名詞': 'pos_noun', '動詞': 'pos_verb', '形容詞': 'pos_adj', '副詞': 'pos_adv',
+    '代名詞': 'pos_pron', '助詞': 'pos_prep', '前置詞': 'pos_prep', '接続詞': 'pos_conj',
+    '感嘆詞': 'pos_interj', '感動詞': 'pos_interj', '冠詞': 'pos_article', '数詞': 'pos_num',
     '名词': 'pos_noun', '动词': 'pos_verb', '形容词': 'pos_adj', '副词': 'pos_adv',
+    '代词': 'pos_pron', '介词': 'pos_prep', '连词': 'pos_conj', '叹词': 'pos_interj',
+    '感叹词': 'pos_interj', '冠词': 'pos_article', '数词': 'pos_num',
     '명사': 'pos_noun', '동사': 'pos_verb', '형용사': 'pos_adj', '부사': 'pos_adv',
+    '대명사': 'pos_pron', '조사': 'pos_prep', '전치사': 'pos_prep', '접속사': 'pos_conj',
+    '감탄사': 'pos_interj', '관사': 'pos_article', '수사': 'pos_num',
   };
 
   // Centralized YouTube DOM selectors so player markup changes only need edits in one place.
@@ -868,15 +880,16 @@
     }
 
     async translate(text, cfg, signal) {
-      const sl = encodeURIComponent(cfg.studyLang);
-      const tl = encodeURIComponent(cfg.nativeLang);
+      const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
+      const sl = encodeURIComponent(mapLang(cfg.studyLang));
+      const tl = encodeURIComponent(mapLang(cfg.nativeLang));
       const res = await this.http.request({
         method: 'GET',
         url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
       }, signal);
       const data = JSON.parse(res.responseText);
       const main = (data.sentences || []).map(s => s.trans || '').join('').trim();
-      const translitSrc = (data.sentences || []).map(s => s.src_translit || '').join('').trim();
+      const translitSrc = (data.sentences || []).map(s => String(s.src_translit || '').trim()).filter(Boolean).join(' ');
       const alts = [];
       (data.alternative_translations || []).forEach(a => {
         (a.alternative || []).forEach(x => {
@@ -968,8 +981,9 @@
     }
 
     async translate(text, cfg, signal) {
-      const sl = encodeURIComponent(cfg.studyLang);
-      const tl = encodeURIComponent(cfg.nativeLang);
+      const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
+      const sl = encodeURIComponent(mapLang(cfg.studyLang));
+      const tl = encodeURIComponent(mapLang(cfg.nativeLang));
       const res = await this.http.request({
         method: 'GET',
         url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
@@ -1115,6 +1129,7 @@
         if (m === 'os') { this.speakOs(clean, lang); return; }
         if (this.cache.has(key)) {
           if (await this.playUrl(this.cache.get(key), reqId)) return;
+          if (reqId !== this.activeReqId) return;
         }
         if (clean.length <= 200) {
           try {
@@ -1199,6 +1214,15 @@
 
   // --- src/utils/dom.js ---
 
+  const YOUTUBE_VIDEO_HOSTS = new Set([
+    'youtu.be',
+    'youtube.com',
+    'www.youtube.com',
+    'm.youtube.com',
+  ]);
+
+  const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+
   class DOM {
     static el(tag, cls, text) {
       const node = document.createElement(tag);
@@ -1249,6 +1273,36 @@
         }
       } catch {}
       return '';
+    }
+
+    static parseSafeVideoUrl(raw) {
+      const safe = this.parseSafeHttpUrl(raw);
+      if (!safe) return '';
+      try {
+        const parsed = new URL(safe);
+        if (parsed.protocol === 'https:' && YOUTUBE_VIDEO_HOSTS.has(parsed.hostname.toLowerCase())) {
+          return parsed.href;
+        }
+      } catch {}
+      return '';
+    }
+
+    static normalizeQuery(text, lang) {
+      let out = String(text || '').replace(/\s+/g, ' ').trim();
+      if (isNoSpaceLang(lang)) {
+        // Collapse artificial spaces introduced across caption line breaks or segments between CJK glyphs.
+        let prev;
+        do {
+          prev = out;
+          out = out.replace(CJK_GAP_RE, '$1$2');
+        } while (out !== prev);
+      }
+      return out;
+    }
+
+    static joinLines(lines, lang) {
+      const sep = isNoSpaceLang(lang) ? '' : ' ';
+      return (Array.isArray(lines) ? lines : []).filter(Boolean).join(sep).trim();
     }
 
     // Cache Intl.Segmenter instances per CJK language to avoid repeated allocation.
@@ -1309,10 +1363,12 @@
           return atStart ? t : t + 1;
         };
 
-        const s = edge(range.startContainer, range.startOffset, true);
+        const minIdx = box.firstChild && box.firstChild.classList && box.firstChild.classList.contains('ywc-hl-layer') ? 1 : 0;
+        const s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
         let e = edge(range.endContainer, range.endOffset, false);
-        if (s < 0 || e < 0) return;
+        if (s < minIdx || e < minIdx) return;
         if (e <= s) e = Math.min(s + 1, box.childNodes.length);
+        if (e <= s) return;
         sel.setBaseAndExtent(box, s, box, e);
       } catch {}
     }
@@ -1455,6 +1511,13 @@
       } catch {}
     }
 
+    _readTrustedLsTs(raw) {
+      const ts = readTimestamp(raw);
+      if (!ts) return 0;
+      // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
+      return ts <= this._now() + 86_400_000 ? ts : 0;
+    }
+
     readConfigRecord() {
       const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
       const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
@@ -1467,7 +1530,7 @@
       let recoveredFromLs = false;
 
       if (gmStored && lsStored) {
-        if (readTimestamp(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
+        if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
           // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
           // Keep deeplKey exclusively from GM storage.
           stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
@@ -1500,7 +1563,7 @@
       if (bumpTimestamp) {
         const prevTs = Math.max(
           readTimestamp(out._updatedAt),
-          readTimestamp(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
+          this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
         );
         out._updatedAt = Math.max(this._now(), prevTs + 1);
       }
@@ -1525,7 +1588,7 @@
 
       const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
       const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
-      const lsTs = readTimestamp(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
+      const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
 
       if (gmMap === null) {
         if (lsMap) {
@@ -1558,7 +1621,7 @@
     writeWordsMap(map) {
       const prevTs = Math.max(
         readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
-        readTimestamp(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
+        this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
       );
       const ts = Math.max(this._now(), prevTs + 1);
       this._gmSetJson(STORAGE_KEYS.WORDS, map);
@@ -1741,7 +1804,7 @@
           tr: String(tr || '').trim().slice(0, 500),
           read: String(read || '').trim().slice(0, 300),
           ctx: String(ctx || '').trim().slice(0, 500),
-          url: DOM.parseSafeHttpUrl(url),
+          url: DOM.parseSafeVideoUrl(url),
           d: DOM.today(),
         });
         saved = true;
@@ -1881,6 +1944,7 @@
     display: inline-block; padding: 4px 12px; border-radius: 8px; line-height: 1.35; font-weight: 500;
     box-shadow: 0 4px 14px var(--ywc-sub-shadow); position: relative; z-index: 0;
   }
+  .ywc-sub-box:lang(ko), .ywc-pop [lang="ko"] { word-break: keep-all; }
   .ywc-sub-box::selection, .ywc-sub-box *::selection { background: transparent !important; color: inherit !important; }
   .ywc-hl-layer { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
   .ywc-hl { position: absolute; background: var(--ywc-sel-bg); border-radius: 5px; }
@@ -2046,6 +2110,7 @@
     text-align: center; cursor: pointer; margin-bottom: 12px; user-select: none;
   }
   .ywc-card-word { font-size: 24px; font-weight: 700; color: var(--ywc-acc); margin-bottom: 8px; }
+  .ywc-card-box [lang="ko"] { word-break: keep-all; }
   .ywc-card-tr { font-size: 18px; font-weight: 500; color: var(--ywc-fg); margin-bottom: 10px; }
   .ywc-card-ctx { font-size: 13px; color: var(--ywc-mut); font-style: italic; max-width: 90%; margin-bottom: 12px; line-height: 1.4; }
   .ywc-card-ctx b { color: var(--ywc-fg); }
@@ -2558,6 +2623,7 @@
       this.config = cfg;
       const th = Object.hasOwn(THEMES, cfg.theme) ? THEMES[cfg.theme] : THEMES.youtube;
       this.setTheme(cfg.theme);
+      this.box.lang = toHtmlLang(cfg.studyLang);
       this.box.style.fontSize = `${cfg.fontSize}px`;
       this.box.style.fontFamily = cfg.fontFamily;
       this.box.style.background = `rgba(${th.subRgb}, ${cfg.bgOpacity / 100})`;
@@ -2669,6 +2735,11 @@
 
     setTheme(theme) {
       this.node.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, theme) ? theme : 'youtube');
+    }
+
+    setLanguages(studyLang, nativeLang) {
+      if (this.srcEl) this.srcEl.lang = toHtmlLang(studyLang);
+      if (this.trEl) this.trEl.lang = toHtmlLang(nativeLang);
     }
 
     initUI() {
@@ -2910,7 +2981,7 @@
       const safeTr = DOM.escapeHtml(cleanTr);
       const safeRead = DOM.escapeHtml(cleanRead);
       const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord);
-      const safeUrl = DOM.parseSafeHttpUrl(x.url);
+      const safeUrl = DOM.parseSafeVideoUrl(x.url);
 
       let back = '';
       if (safeRead) back += `<span style="color:#a1a1aa;">[${safeRead}]</span><br>`;
@@ -3097,11 +3168,15 @@
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
       let idx = 0, isFlipped = false;
+      const [pairStudy, pairNative] = String(this.pair).split('-');
       const cardBox = DOM.el('div', 'ywc-card-box');
       const wEl = DOM.el('div', 'ywc-card-word');
+      wEl.lang = toHtmlLang(pairStudy);
       const readEl = DOM.el('div', 'ywc-read');
       const trEl = DOM.el('div', 'ywc-card-tr');
+      trEl.lang = toHtmlLang(pairNative);
       const ctxEl = DOM.el('div', 'ywc-card-ctx');
+      ctxEl.lang = toHtmlLang(pairStudy);
       const urlEl = DOM.el('a', 'ywc-link ywc-card-url');
       const hintEl = DOM.el('div', 'ywc-card-hint');
       cardBox.append(wEl, readEl, trEl, ctxEl, urlEl, hintEl);
@@ -3120,7 +3195,7 @@
           ctxEl.style.display = 'block';
           trEl.textContent = item.tr;
           DOM.safeHighlight(ctxEl, item.ctx, item.w);
-          const safeUrl = DOM.parseSafeHttpUrl(item.url);
+          const safeUrl = DOM.parseSafeVideoUrl(item.url);
           if (safeUrl) {
             urlEl.style.display = 'inline-flex';
             urlEl.href = safeUrl; urlEl.target = '_blank'; urlEl.rel = 'noopener noreferrer';
@@ -3315,6 +3390,11 @@
       this.bootObserver = null;
       this.bootTimeout = null;
       this._customCaptionsActive = true;
+      this._studyLang = 'en';
+    }
+
+    setStudyLang(lang) {
+      this._studyLang = lang || 'en';
     }
 
     _makeScheduler() {
@@ -3366,6 +3446,7 @@
 
       const onRouteChange = () => {
         this._stopBootObserver();
+        this.callbacks.onNavigate?.();
         this.checkPlayer();
       };
 
@@ -3414,7 +3495,7 @@
       }
     }
 
-    readCaptions() {
+    readCaptions(lang = this._studyLang) {
       if (!this.capBox) return [];
       const lines = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_LINE)]
         .map(l => l.textContent.replace(/\s+/g, ' ').trim())
@@ -3423,7 +3504,7 @@
       const segs = [...this.capBox.querySelectorAll(YT_SELECTORS.CAPTION_SEGMENT)]
         .map(s => s.textContent.trim())
         .filter(t => t && !isCaptionJunk(t));
-      return segs.length ? [segs.join(' ')] : [];
+      return segs.length ? [segs.join(isNoSpaceLang(lang) ? '' : ' ')] : [];
     }
 
     pauseIfPlaying() {
@@ -3508,9 +3589,12 @@
         onPlayerSync: playerContainer => this._mountPlayerUi(playerContainer),
         onCaptionsChange: lines => this._renderCaptions(lines),
         onVideoPlay: () => { if (this.isFrozen) this.unfreeze(false); },
+        onNavigate: () => { if (this.isFrozen && !this.activeModal) this.unfreeze(false); },
       });
 
       this.applyTheme(cfg.theme);
+      this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
+      this.youtube.setStudyLang(cfg.studyLang);
       this.youtube.setCustomCaptionsActive(cfg.enabled);
       this._initSubtitleEvents();
       this.youtube.start();
@@ -3542,6 +3626,8 @@
       this._lastStudyLang = cfg.studyLang;
 
       this.applyTheme(cfg.theme);
+      this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
+      this.youtube.setStudyLang(cfg.studyLang);
       this.overlay.applyStyles(cfg);
       if (!cfg.enabled && this.isFrozen && !this.activeModal) {
         this.unfreeze(true);
@@ -3733,11 +3819,12 @@
 
     toggleSaveWord() {
       if (!this.currentWord) return;
+      const cfg = this.store.getConfig();
       const isSaved = this.store.toggleWord(
         this.currentWord,
         this.currentTr,
         this.currentRead,
-        this.overlay.currentText.replace(/\n/g, ' '),
+        DOM.joinLines(this.overlay.currentText.split('\n'), cfg.studyLang),
         this.youtube.getCurrentVideoUrl(),
         this.store.getPairKey()
       );
@@ -3745,7 +3832,8 @@
     }
 
     async lookup(text) {
-      const query = text.replace(/\s+/g, ' ').trim();
+      const cfg = this.store.getConfig();
+      const query = DOM.normalizeQuery(text, cfg.studyLang);
       if (!query || query.length > 500) return;
 
       if (this._lookupAc) {
@@ -3761,7 +3849,6 @@
       this.popup.showLoading(query);
 
       const reqId = ++this.activeReqId;
-      const cfg = this.store.getConfig();
       const pair = this.store.getPairKey();
 
       try {

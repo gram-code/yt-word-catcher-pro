@@ -37,6 +37,7 @@ ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
   display: inline-block; padding: 4px 12px; border-radius: 8px; line-height: 1.35; font-weight: 500;
   box-shadow: 0 4px 14px var(--ywc-sub-shadow); position: relative; z-index: 0;
 }
+.ywc-sub-box:lang(ko), .ywc-pop [lang="ko"] { word-break: keep-all; }
 .ywc-sub-box::selection, .ywc-sub-box *::selection { background: transparent !important; color: inherit !important; }
 .ywc-hl-layer { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .ywc-hl { position: absolute; background: var(--ywc-sel-bg); border-radius: 5px; }
@@ -202,6 +203,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
   text-align: center; cursor: pointer; margin-bottom: 12px; user-select: none;
 }
 .ywc-card-word { font-size: 24px; font-weight: 700; color: var(--ywc-acc); margin-bottom: 8px; }
+.ywc-card-box [lang="ko"] { word-break: keep-all; }
 .ywc-card-tr { font-size: 18px; font-weight: 500; color: var(--ywc-fg); margin-bottom: 10px; }
 .ywc-card-ctx { font-size: 13px; color: var(--ywc-mut); font-style: italic; max-width: 90%; margin-bottom: 12px; line-height: 1.4; }
 .ywc-card-ctx b { color: var(--ywc-fg); }

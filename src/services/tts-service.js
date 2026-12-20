@@ -49,6 +49,7 @@ export class TtsService {
       if (m === 'os') { this.speakOs(clean, lang); return; }
       if (this.cache.has(key)) {
         if (await this.playUrl(this.cache.get(key), reqId)) return;
+        if (reqId !== this.activeReqId) return;
       }
       if (clean.length <= 200) {
         try {

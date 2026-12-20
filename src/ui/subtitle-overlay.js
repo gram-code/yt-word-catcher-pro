@@ -1,4 +1,4 @@
-import { THEMES } from '../config/constants.js';
+import { THEMES, toHtmlLang } from '../config/constants.js';
 import { DOM } from '../utils/dom.js';
 
 export class SubtitleOverlay {
@@ -24,6 +24,7 @@ export class SubtitleOverlay {
     this.config = cfg;
     const th = Object.hasOwn(THEMES, cfg.theme) ? THEMES[cfg.theme] : THEMES.youtube;
     this.setTheme(cfg.theme);
+    this.box.lang = toHtmlLang(cfg.studyLang);
     this.box.style.fontSize = `${cfg.fontSize}px`;
     this.box.style.fontFamily = cfg.fontFamily;
     this.box.style.background = `rgba(${th.subRgb}, ${cfg.bgOpacity / 100})`;

@@ -18,6 +18,9 @@ export const LANGUAGES = {
 export const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
 export const TRANS_LANGS = Object.keys(LANGUAGES);
 
+export const isNoSpaceLang = lang => lang === 'ja' || lang === 'zh';
+export const toHtmlLang = lang => (lang === 'zh' ? 'zh-Hans' : (Object.hasOwn(LANGUAGES, lang) ? lang : 'en'));
+
 export const FONT_PRESETS = [
   { id: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', nameKey: 'font_sys' },
   { id: '"Roboto", Arial, sans-serif', nameKey: 'font_roboto' },
@@ -56,6 +59,9 @@ export const CAPTION_JUNK = [
   /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
   /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,
   /klicke für einstellungen/i, /cliquez pour les paramètres/i,
+  /自動生成/, /設定をクリック/,
+  /自动生成/, /自動產生/, /点击以进行设置/, /按一下即可開啟設定/,
+  /자동\s*생성/, /설정을\s*보려면\s*클릭/,
 ];
 export const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 
@@ -79,8 +85,14 @@ export const POS_MAP = {
   'sostantivo': 'pos_noun', 'aggettivo': 'pos_adj', 'avverbio': 'pos_adv',
   'substantivo': 'pos_noun', 'adjetivo': 'pos_adj', 'advérbio': 'pos_adv',
   '名詞': 'pos_noun', '動詞': 'pos_verb', '形容詞': 'pos_adj', '副詞': 'pos_adv',
+  '代名詞': 'pos_pron', '助詞': 'pos_prep', '前置詞': 'pos_prep', '接続詞': 'pos_conj',
+  '感嘆詞': 'pos_interj', '感動詞': 'pos_interj', '冠詞': 'pos_article', '数詞': 'pos_num',
   '名词': 'pos_noun', '动词': 'pos_verb', '形容词': 'pos_adj', '副词': 'pos_adv',
+  '代词': 'pos_pron', '介词': 'pos_prep', '连词': 'pos_conj', '叹词': 'pos_interj',
+  '感叹词': 'pos_interj', '冠词': 'pos_article', '数词': 'pos_num',
   '명사': 'pos_noun', '동사': 'pos_verb', '형용사': 'pos_adj', '부사': 'pos_adv',
+  '대명사': 'pos_pron', '조사': 'pos_prep', '전치사': 'pos_prep', '접속사': 'pos_conj',
+  '감탄사': 'pos_interj', '관사': 'pos_article', '수사': 'pos_num',
 };
 
 // Centralized YouTube DOM selectors so player markup changes only need edits in one place.

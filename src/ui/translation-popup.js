@@ -1,4 +1,4 @@
-import { POS_MAP, THEMES } from '../config/constants.js';
+import { POS_MAP, THEMES, toHtmlLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
 import { DOM } from '../utils/dom.js';
 
@@ -15,6 +15,11 @@ export class TranslationPopup {
 
   setTheme(theme) {
     this.node.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, theme) ? theme : 'youtube');
+  }
+
+  setLanguages(studyLang, nativeLang) {
+    if (this.srcEl) this.srcEl.lang = toHtmlLang(studyLang);
+    if (this.trEl) this.trEl.lang = toHtmlLang(nativeLang);
   }
 
   initUI() {

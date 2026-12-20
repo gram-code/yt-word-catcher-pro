@@ -137,4 +137,41 @@ describe('HttpClient & TranslationManager', () => {
     const ok = await mm.translate('world', cfg);
     assert.equal(ok.main, 'мир');
   });
+
+  it('maps zh to zh-CN in Google and MyMemory and joins multi-sentence transliterations with spaces', async () => {
+    const urls = [];
+    const client = new HttpClient(opts => {
+      urls.push(opts.url);
+      queueMicrotask(() => {
+        if (opts.url.includes('translate.googleapis.com')) {
+          opts.onload({
+            status: 200,
+            responseText: JSON.stringify({
+              sentences: [
+                { trans: 'Привет. ' },
+                { trans: 'Как дела?' },
+                { src_translit: 'Nǐ hǎo.' },
+                { src_translit: 'Nǐ hǎo ma?' },
+              ],
+            }),
+          });
+        } else {
+          opts.onload({
+            status: 200,
+            responseText: JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'Привет' } }),
+          });
+        }
+      });
+      return { abort() {} };
+    });
+
+    const tm = new TranslationManager(client, k => k);
+    const cfg = { ...DEFAULT_CONFIG, studyLang: 'zh', nativeLang: 'ru' };
+    const gRes = await tm.getProvider('google').translate('你好。你好吗？', cfg);
+    assert.equal(gRes.translitSrc, 'Nǐ hǎo. Nǐ hǎo ma?');
+    assert.ok(urls[0].includes('sl=zh-CN&tl=ru'));
+
+    await tm.getProvider('mymemory').translate('你好', cfg);
+    assert.ok(urls[1].includes('langpair=zh-CN|ru'));
+  });
 });

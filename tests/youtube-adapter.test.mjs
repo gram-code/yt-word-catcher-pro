@@ -57,6 +57,39 @@ describe('YouTubeAdapter', () => {
         return [];
       },
     };
-    assert.deepEqual(yt.readCaptions(), ['Привет мир']);
+    assert.deepEqual(yt.readCaptions('ru'), ['Привет мир']);
+
+    // Joins Japanese & Chinese segments without inserting spaces and strips CJK auto-caption banners
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.ytp-caption-segment') {
+          return [
+            { textContent: '日本語（自動生成）' },
+            { textContent: '今日' },
+            { textContent: 'は' },
+            { textContent: '良い天気' },
+          ];
+        }
+        return [];
+      },
+    };
+    yt.setStudyLang('ja');
+    assert.deepEqual(yt.readCaptions(), ['今日は良い天気']);
+
+    // Korean preserves spaces between segments and filters Korean auto-caption banner
+    yt.capBox = {
+      querySelectorAll: sel => {
+        if (sel === '.ytp-caption-segment') {
+          return [
+            { textContent: '한국어(자동 생성됨)' },
+            { textContent: '오늘' },
+            { textContent: '날씨가' },
+          ];
+        }
+        return [];
+      },
+    };
+    yt.setStudyLang('ko');
+    assert.deepEqual(yt.readCaptions(), ['오늘 날씨가']);
   });
 });

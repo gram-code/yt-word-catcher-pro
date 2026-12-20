@@ -203,4 +203,20 @@ describe('AppStore & UserscriptStorageAdapter', () => {
     assert.equal(store.reloadConfig().studyLang, 'it');
     store.destroy();
   });
+
+  it('rejects tampered far-future localStorage timestamps so host page cannot lock out GM storage', () => {
+    const now = 1_700_000_000_000;
+    const mock = createMockEnv({
+      gm: {
+        [STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'ja', nativeLang: 'ru', _updatedAt: now - 1000 }),
+      },
+      ls: {
+        [LS_STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'tr', nativeLang: 'en', _updatedAt: now + 10 * 365 * 86_400_000 }),
+      },
+      nowStart: now,
+    });
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'ru-RU' });
+    assert.equal(store.getConfig().studyLang, 'ja');
+    store.destroy();
+  });
 });

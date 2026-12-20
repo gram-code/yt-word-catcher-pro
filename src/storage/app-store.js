@@ -145,7 +145,7 @@ export class AppStore {
         tr: String(tr || '').trim().slice(0, 500),
         read: String(read || '').trim().slice(0, 300),
         ctx: String(ctx || '').trim().slice(0, 500),
-        url: DOM.parseSafeHttpUrl(url),
+        url: DOM.parseSafeVideoUrl(url),
         d: DOM.today(),
       });
       saved = true;

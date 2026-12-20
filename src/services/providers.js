@@ -29,15 +29,16 @@ export class GoogleProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const sl = encodeURIComponent(cfg.studyLang);
-    const tl = encodeURIComponent(cfg.nativeLang);
+    const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
+    const sl = encodeURIComponent(mapLang(cfg.studyLang));
+    const tl = encodeURIComponent(mapLang(cfg.nativeLang));
     const res = await this.http.request({
       method: 'GET',
       url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
     }, signal);
     const data = JSON.parse(res.responseText);
     const main = (data.sentences || []).map(s => s.trans || '').join('').trim();
-    const translitSrc = (data.sentences || []).map(s => s.src_translit || '').join('').trim();
+    const translitSrc = (data.sentences || []).map(s => String(s.src_translit || '').trim()).filter(Boolean).join(' ');
     const alts = [];
     (data.alternative_translations || []).forEach(a => {
       (a.alternative || []).forEach(x => {
@@ -129,8 +130,9 @@ export class MyMemoryProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const sl = encodeURIComponent(cfg.studyLang);
-    const tl = encodeURIComponent(cfg.nativeLang);
+    const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
+    const sl = encodeURIComponent(mapLang(cfg.studyLang));
+    const tl = encodeURIComponent(mapLang(cfg.nativeLang));
     const res = await this.http.request({
       method: 'GET',
       url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,

@@ -108,6 +108,13 @@ export class UserscriptStorageAdapter {
     } catch {}
   }
 
+  _readTrustedLsTs(raw) {
+    const ts = readTimestamp(raw);
+    if (!ts) return 0;
+    // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
+    return ts <= this._now() + 86_400_000 ? ts : 0;
+  }
+
   readConfigRecord() {
     const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
     const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
@@ -120,7 +127,7 @@ export class UserscriptStorageAdapter {
     let recoveredFromLs = false;
 
     if (gmStored && lsStored) {
-      if (readTimestamp(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
+      if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
         // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
         // Keep deeplKey exclusively from GM storage.
         stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
@@ -153,7 +160,7 @@ export class UserscriptStorageAdapter {
     if (bumpTimestamp) {
       const prevTs = Math.max(
         readTimestamp(out._updatedAt),
-        readTimestamp(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
+        this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.CONFIG)?._updatedAt)
       );
       out._updatedAt = Math.max(this._now(), prevTs + 1);
     }
@@ -178,7 +185,7 @@ export class UserscriptStorageAdapter {
 
     const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
     const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
-    const lsTs = readTimestamp(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
+    const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
 
     if (gmMap === null) {
       if (lsMap) {
@@ -211,7 +218,7 @@ export class UserscriptStorageAdapter {
   writeWordsMap(map) {
     const prevTs = Math.max(
       readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
-      readTimestamp(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
+      this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
     );
     const ts = Math.max(this._now(), prevTs + 1);
     this._gmSetJson(STORAGE_KEYS.WORDS, map);

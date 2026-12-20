@@ -20,6 +20,15 @@ describe('AnkiExporter & ZipWriter', () => {
     assert.equal(safeLine.includes('javascript:'), false);
     assert.ok(cols[0].includes('&lt;img'));
 
+    const withExternalUrl = AnkiExporter.entryToLine({
+      w: 'phish',
+      tr: 'test',
+      read: '',
+      ctx: '',
+      url: 'https://evil.example/steal',
+    }, '▶ Video');
+    assert.equal(withExternalUrl.includes('evil.example'), false);
+
     const withValidUrl = AnkiExporter.entryToLine({
       w: 'cat',
       tr: 'кот',

@@ -13,7 +13,7 @@ export class AnkiExporter {
     const safeTr = DOM.escapeHtml(cleanTr);
     const safeRead = DOM.escapeHtml(cleanRead);
     const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord);
-    const safeUrl = DOM.parseSafeHttpUrl(x.url);
+    const safeUrl = DOM.parseSafeVideoUrl(x.url);
 
     let back = '';
     if (safeRead) back += `<span style="color:#a1a1aa;">[${safeRead}]</span><br>`;

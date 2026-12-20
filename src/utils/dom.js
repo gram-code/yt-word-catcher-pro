@@ -1,3 +1,14 @@
+import { isNoSpaceLang } from '../config/constants.js';
+
+const YOUTUBE_VIDEO_HOSTS = new Set([
+  'youtu.be',
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+]);
+
+const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+
 export class DOM {
   static el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -48,6 +59,36 @@ export class DOM {
       }
     } catch {}
     return '';
+  }
+
+  static parseSafeVideoUrl(raw) {
+    const safe = this.parseSafeHttpUrl(raw);
+    if (!safe) return '';
+    try {
+      const parsed = new URL(safe);
+      if (parsed.protocol === 'https:' && YOUTUBE_VIDEO_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return parsed.href;
+      }
+    } catch {}
+    return '';
+  }
+
+  static normalizeQuery(text, lang) {
+    let out = String(text || '').replace(/\s+/g, ' ').trim();
+    if (isNoSpaceLang(lang)) {
+      // Collapse artificial spaces introduced across caption line breaks or segments between CJK glyphs.
+      let prev;
+      do {
+        prev = out;
+        out = out.replace(CJK_GAP_RE, '$1$2');
+      } while (out !== prev);
+    }
+    return out;
+  }
+
+  static joinLines(lines, lang) {
+    const sep = isNoSpaceLang(lang) ? '' : ' ';
+    return (Array.isArray(lines) ? lines : []).filter(Boolean).join(sep).trim();
   }
 
   // Cache Intl.Segmenter instances per CJK language to avoid repeated allocation.
@@ -108,10 +149,12 @@ export class DOM {
         return atStart ? t : t + 1;
       };
 
-      const s = edge(range.startContainer, range.startOffset, true);
+      const minIdx = box.firstChild && box.firstChild.classList && box.firstChild.classList.contains('ywc-hl-layer') ? 1 : 0;
+      const s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
       let e = edge(range.endContainer, range.endOffset, false);
-      if (s < 0 || e < 0) return;
+      if (s < minIdx || e < minIdx) return;
       if (e <= s) e = Math.min(s + 1, box.childNodes.length);
+      if (e <= s) return;
       sel.setBaseAndExtent(box, s, box, e);
     } catch {}
   }

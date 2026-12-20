@@ -1,4 +1,4 @@
-import { PAIR_RE } from '../config/constants.js';
+import { PAIR_RE, toHtmlLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
 import { isValidWord } from '../domain/schema.js';
 import { AnkiExporter } from '../utils/anki-exporter.js';
@@ -150,11 +150,15 @@ export class VocabularyModal extends BaseModal {
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     let idx = 0, isFlipped = false;
+    const [pairStudy, pairNative] = String(this.pair).split('-');
     const cardBox = DOM.el('div', 'ywc-card-box');
     const wEl = DOM.el('div', 'ywc-card-word');
+    wEl.lang = toHtmlLang(pairStudy);
     const readEl = DOM.el('div', 'ywc-read');
     const trEl = DOM.el('div', 'ywc-card-tr');
+    trEl.lang = toHtmlLang(pairNative);
     const ctxEl = DOM.el('div', 'ywc-card-ctx');
+    ctxEl.lang = toHtmlLang(pairStudy);
     const urlEl = DOM.el('a', 'ywc-link ywc-card-url');
     const hintEl = DOM.el('div', 'ywc-card-hint');
     cardBox.append(wEl, readEl, trEl, ctxEl, urlEl, hintEl);
@@ -173,7 +177,7 @@ export class VocabularyModal extends BaseModal {
         ctxEl.style.display = 'block';
         trEl.textContent = item.tr;
         DOM.safeHighlight(ctxEl, item.ctx, item.w);
-        const safeUrl = DOM.parseSafeHttpUrl(item.url);
+        const safeUrl = DOM.parseSafeVideoUrl(item.url);
         if (safeUrl) {
           urlEl.style.display = 'inline-flex';
           urlEl.href = safeUrl; urlEl.target = '_blank'; urlEl.rel = 'noopener noreferrer';

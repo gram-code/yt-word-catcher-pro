@@ -51,9 +51,12 @@ export class YTWordCatcherApp {
       onPlayerSync: playerContainer => this._mountPlayerUi(playerContainer),
       onCaptionsChange: lines => this._renderCaptions(lines),
       onVideoPlay: () => { if (this.isFrozen) this.unfreeze(false); },
+      onNavigate: () => { if (this.isFrozen && !this.activeModal) this.unfreeze(false); },
     });
 
     this.applyTheme(cfg.theme);
+    this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
+    this.youtube.setStudyLang(cfg.studyLang);
     this.youtube.setCustomCaptionsActive(cfg.enabled);
     this._initSubtitleEvents();
     this.youtube.start();
@@ -85,6 +88,8 @@ export class YTWordCatcherApp {
     this._lastStudyLang = cfg.studyLang;
 
     this.applyTheme(cfg.theme);
+    this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
+    this.youtube.setStudyLang(cfg.studyLang);
     this.overlay.applyStyles(cfg);
     if (!cfg.enabled && this.isFrozen && !this.activeModal) {
       this.unfreeze(true);
@@ -276,11 +281,12 @@ export class YTWordCatcherApp {
 
   toggleSaveWord() {
     if (!this.currentWord) return;
+    const cfg = this.store.getConfig();
     const isSaved = this.store.toggleWord(
       this.currentWord,
       this.currentTr,
       this.currentRead,
-      this.overlay.currentText.replace(/\n/g, ' '),
+      DOM.joinLines(this.overlay.currentText.split('\n'), cfg.studyLang),
       this.youtube.getCurrentVideoUrl(),
       this.store.getPairKey()
     );
@@ -288,7 +294,8 @@ export class YTWordCatcherApp {
   }
 
   async lookup(text) {
-    const query = text.replace(/\s+/g, ' ').trim();
+    const cfg = this.store.getConfig();
+    const query = DOM.normalizeQuery(text, cfg.studyLang);
     if (!query || query.length > 500) return;
 
     if (this._lookupAc) {
@@ -304,7 +311,6 @@ export class YTWordCatcherApp {
     this.popup.showLoading(query);
 
     const reqId = ++this.activeReqId;
-    const cfg = this.store.getConfig();
     const pair = this.store.getPairKey();
 
     try {
