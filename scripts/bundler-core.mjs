@@ -20,17 +20,28 @@ function resolveImport(rootDir, fromFile, spec) {
   return resolved;
 }
 
+const REGEX_PREV_KEYWORDS = new Set([
+  'return', 'case', 'throw', 'typeof', 'void', 'delete',
+  'in', 'instanceof', 'of', 'new', 'else', 'do', 'yield', 'await',
+]);
+const REGEX_PREV_PUNCT = new Set([
+  '(', '[', '{', ',', ';', ':', '?', '=', '!', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>',
+]);
+
 /**
  * Computes which lines start in normal top-level JS code (depth 0, outside
- * strings, template literals, and block comments) so regex transforms never
- * corrupt multiline template strings or comments.
+ * strings, template literals, regex literals, and block comments) so regex
+ * transforms never corrupt multiline template strings, comments, or regexes
+ * containing quotes/braces.
  */
 function findTopLevelLineMask(src) {
   const lines = src.split('\n');
   const mask = new Array(lines.length).fill(false);
-  let state = 'code'; // 'code' | 'single' | 'double' | 'template' | 'blockComment'
+  let state = 'code'; // 'code' | 'single' | 'double' | 'template' | 'blockComment' | 'regex'
+  let regexInClass = false;
   let braceDepth = 0;
   const tplBraceStack = [];
+  let canStartRegex = true;
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
     const line = lines[lineIdx];
@@ -49,40 +60,92 @@ function findTopLevelLineMask(src) {
       }
       if (state === 'single') {
         if (ch === '\\') { i++; continue; }
-        if (ch === "'") state = 'code';
+        if (ch === "'") { state = 'code'; canStartRegex = false; }
         continue;
       }
       if (state === 'double') {
         if (ch === '\\') { i++; continue; }
-        if (ch === '"') state = 'code';
+        if (ch === '"') { state = 'code'; canStartRegex = false; }
+        continue;
+      }
+      if (state === 'regex') {
+        if (ch === '\\') { i++; continue; }
+        if (regexInClass) {
+          if (ch === ']') regexInClass = false;
+          continue;
+        }
+        if (ch === '[') { regexInClass = true; continue; }
+        if (ch === '/') {
+          state = 'code';
+          canStartRegex = false;
+          // Consume trailing regex flags (g, i, m, s, u, v, y, d)
+          while (i + 1 < line.length && /[a-z]/i.test(line[i + 1])) i++;
+        }
         continue;
       }
       if (state === 'template') {
         if (ch === '\\') { i++; continue; }
-        if (ch === '`') { state = 'code'; continue; }
+        if (ch === '`') { state = 'code'; canStartRegex = false; continue; }
         if (ch === '$' && next === '{') {
           tplBraceStack.push(braceDepth);
           braceDepth++;
           state = 'code';
+          canStartRegex = true;
           i++;
         }
         continue;
       }
 
       // state === 'code'
+      if (/\s/.test(ch)) continue;
       if (ch === '/' && next === '/') break;
       if (ch === '/' && next === '*') { state = 'blockComment'; i++; continue; }
+      if (ch === '/' && canStartRegex) { state = 'regex'; regexInClass = false; continue; }
       if (ch === "'") { state = 'single'; continue; }
       if (ch === '"') { state = 'double'; continue; }
       if (ch === '`') { state = 'template'; continue; }
-      if (ch === '{') { braceDepth++; continue; }
+      if (ch === '{') { braceDepth++; canStartRegex = true; continue; }
       if (ch === '}') {
         braceDepth = Math.max(0, braceDepth - 1);
         if (tplBraceStack.length && braceDepth === tplBraceStack[tplBraceStack.length - 1]) {
           tplBraceStack.pop();
           state = 'template';
+        } else {
+          canStartRegex = true;
         }
+        continue;
       }
+      if (/[A-Za-z_$]/.test(ch)) {
+        let end = i + 1;
+        while (end < line.length && /[\w$]/.test(line[end])) end++;
+        const word = line.slice(i, end);
+        canStartRegex = REGEX_PREV_KEYWORDS.has(word);
+        i = end - 1;
+        continue;
+      }
+      if (/[0-9]/.test(ch)) {
+        let end = i + 1;
+        while (end < line.length && /[\w.]/.test(line[end])) end++;
+        canStartRegex = false;
+        i = end - 1;
+        continue;
+      }
+      if (ch === ')' || ch === ']') {
+        canStartRegex = false;
+        continue;
+      }
+      if (ch === '/' && !canStartRegex) {
+        canStartRegex = true;
+        continue;
+      }
+      if (REGEX_PREV_PUNCT.has(ch)) {
+        canStartRegex = true;
+      }
+    }
+    // Single-line regex literals cannot cross unescaped line breaks
+    if (state === 'regex') {
+      state = 'code';
+      regexInClass = false;
     }
   }
   return mask;

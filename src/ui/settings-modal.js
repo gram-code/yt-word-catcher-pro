@@ -4,6 +4,7 @@ import {
   LANGUAGES,
   THEMES,
   TRANS_LANGS,
+  TTS_ENGINES,
   UI_LANGS,
 } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
@@ -355,17 +356,14 @@ export class SettingsModal extends BaseModal {
     secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('tts_order_hint')));
     const ttsListWrap = DOM.el('div');
     secLangs.appendChild(ttsListWrap);
-    const TTS_CONFIG = {
-      google: { nameKey: 'tts_google', hintKey: 'tts_google_hint' },
-      os:     { nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
-    };
+    const ttsById = Object.fromEntries(TTS_ENGINES.map(e => [e.id, e]));
     const renderTts = (focusTarget = null) => {
       ttsListWrap.textContent = '';
       cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
       let btnToFocus = null;
       cfg.ttsOrder.forEach((id, i) => {
-        if (!Object.hasOwn(TTS_CONFIG, id)) return;
-        const item = TTS_CONFIG[id];
+        if (!Object.hasOwn(ttsById, id)) return;
+        const item = ttsById[id];
         const { opt: row, up, down } = makeRow(
           I18n.t(item.nameKey), i, cfg.ttsOrder.length,
           () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },

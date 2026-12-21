@@ -1,4 +1,4 @@
-import { LANGUAGES } from '../config/constants.js';
+import { LANGUAGES, TTS_ENGINE_IDS, getProviderLang } from '../config/constants.js';
 
 export class TtsService {
   constructor(httpClient) {
@@ -9,6 +9,11 @@ export class TtsService {
     this.activeReqId = 0;
     this._fetchAc = null;
     this._revokeTimers = new Set();
+    // Pluggable strategy table keyed by engine id (matches TTS_ENGINES).
+    this.engines = {
+      google: (clean, lang, ctx) => this._speakGoogle(clean, lang, ctx),
+      os: (clean, lang) => Promise.resolve(this.speakOs(clean, lang)),
+    };
   }
 
   stop() {
@@ -47,37 +52,39 @@ export class TtsService {
     this._revokeTimers.add(timer);
   }
 
+  async _speakGoogle(clean, lang, { key, reqId, signal }) {
+    if (this.cache.has(key)) {
+      return await this.playUrl(this.cache.get(key), reqId);
+    }
+    if (clean.length > 200) return false;
+    try {
+      const buf = await this.fetchGoogleTts(clean, lang, signal);
+      if (reqId !== this.activeReqId) return true;
+      const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+      this.remember(key, url);
+      return await this.playUrl(url, reqId);
+    } catch {
+      return false;
+    }
+  }
+
   async speak(text, lang, order) {
     const clean = String(text || '').trim();
     if (!clean) return;
     this.stop();
     const key = `${lang}|${clean}`;
-    const seq = Array.isArray(order) && order.length ? order : ['google', 'os'];
+    const seq = Array.isArray(order) && order.length ? order : TTS_ENGINE_IDS;
     const reqId = ++this.activeReqId;
     const ac = new AbortController();
     this._fetchAc = ac;
 
     try {
-      for (const m of seq) {
+      for (const id of seq) {
         if (reqId !== this.activeReqId) return;
-        if (m === 'os') {
-          if (this.speakOs(clean, lang)) return;
-          continue;
-        }
-        if (this.cache.has(key)) {
-          if (await this.playUrl(this.cache.get(key), reqId)) return;
-          if (reqId !== this.activeReqId) return;
-          continue;
-        }
-        if (clean.length <= 200) {
-          try {
-            const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
-            if (reqId !== this.activeReqId) return;
-            const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
-            this.remember(key, url);
-            if (await this.playUrl(url, reqId)) return;
-          } catch {}
-        }
+        const engine = Object.hasOwn(this.engines, id) ? this.engines[id] : null;
+        if (!engine) continue;
+        const ok = await engine(clean, lang, { key, reqId, signal: ac.signal });
+        if (ok || reqId !== this.activeReqId) return;
       }
       if (reqId === this.activeReqId && !seq.includes('os')) {
         this.speakOs(clean, lang);
@@ -102,8 +109,7 @@ export class TtsService {
   }
 
   async fetchGoogleTts(text, lang, signal = null) {
-    const langData = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
-    const ttsLang = (langData?.code === 'zh') ? 'zh-CN' : (langData?.code || lang);
+    const ttsLang = getProviderLang(lang, 'googleTts', 'source');
     const res = await this.http.request({
       method: 'GET',
       url: `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(ttsLang)}&q=${encodeURIComponent(text)}`,

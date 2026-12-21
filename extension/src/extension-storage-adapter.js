@@ -60,12 +60,12 @@ export class ExtensionStorageAdapter {
     this._pendingWords = new Map();
     this._needsLegacyKeyMigration = false;
     this._writeQueue = Promise.resolve();
+    this._callbacks = { onExternalConfig: null, onExternalWords: null, onWriteError: null };
   }
 
-  async init() {
-    if (!this._api?.storage?.local) return;
+  async _rehydrateFromStorage() {
+    if (!this._api?.storage?.local) return false;
     try {
-      await this._writeQueue.catch(() => {});
       const data = await storageGet(this._api, [
         STORAGE_KEYS.CONFIG,
         STORAGE_KEYS.WORDS,
@@ -79,7 +79,16 @@ export class ExtensionStorageAdapter {
       this._cache.config = isPlainObject(cfg) ? maskConfigSecret(cfg, this._maskSecrets) : null;
       this._cache.words = isPlainObject(words) ? cloneJson(words) : {};
       this._cache.wordsTs = wordsTs;
-    } catch {}
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async init() {
+    if (!this._api?.storage?.local) return;
+    await this._writeQueue.catch(() => {});
+    await this._rehydrateFromStorage();
   }
 
   _enqueueTask(task, onError = null) {
@@ -87,9 +96,9 @@ export class ExtensionStorageAdapter {
     this._writeQueue = this._writeQueue
       .catch(() => {})
       .then(task)
-      .catch(err => {
+      .catch(async err => {
         if (typeof onError === 'function') {
-          try { onError(err); } catch {}
+          try { await onError(err); } catch {}
         }
       });
   }
@@ -154,8 +163,12 @@ export class ExtensionStorageAdapter {
         }
         await storageSet(this._api, payload);
       },
-      () => {
+      async err => {
         if (ts) this._pendingConfig.delete(ts);
+        if (await this._rehydrateFromStorage()) {
+          try { this._callbacks.onExternalConfig?.(); } catch {}
+        }
+        try { this._callbacks.onWriteError?.(err); } catch {}
       }
     );
 
@@ -182,16 +195,27 @@ export class ExtensionStorageAdapter {
     };
     this._enqueueTask(
       () => storageSet(this._api, payload),
-      () => {
+      async err => {
         this._pendingWords.delete(ts);
+        if (await this._rehydrateFromStorage()) {
+          try { this._callbacks.onExternalWords?.(); } catch {}
+        }
+        try { this._callbacks.onWriteError?.(err); } catch {}
       }
     );
   }
 
-  subscribe({ onExternalConfig, onExternalWords }) {
+  subscribe({ onExternalConfig, onExternalWords, onWriteError }) {
+    this._callbacks = {
+      onExternalConfig: onExternalConfig || null,
+      onExternalWords: onExternalWords || null,
+      onWriteError: onWriteError || null,
+    };
     const onChanged = this._api?.storage?.onChanged;
     if (!onChanged || typeof onChanged.addListener !== 'function') {
-      return () => {};
+      return () => {
+        this._callbacks = { onExternalConfig: null, onExternalWords: null, onWriteError: null };
+      };
     }
 
     const handler = (changes, areaName) => {
@@ -245,6 +269,7 @@ export class ExtensionStorageAdapter {
 
     onChanged.addListener(handler);
     return () => {
+      this._callbacks = { onExternalConfig: null, onExternalWords: null, onWriteError: null };
       try { onChanged.removeListener(handler); } catch {}
     };
   }

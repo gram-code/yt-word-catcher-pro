@@ -30,6 +30,19 @@ export class SubtitleSelectionController {
       this.onFreeze(true);
     }, { signal });
 
+    // Freeze immediately on touchstart so captions do not advance mid-tap on touchscreens.
+    this.overlay.container.addEventListener('touchstart', () => {
+      this.overlay.clearHighlight();
+      this.onFreeze(true);
+    }, { passive: true, signal });
+
+    this.overlay.container.addEventListener('touchcancel', () => {
+      if (this.isFrozen() && !this.isModalOpen()) {
+        this.overlay.clearHighlight();
+        this.onUnfreeze(true);
+      }
+    }, { passive: true, signal });
+
     document.addEventListener('selectionchange', () => {
       if (!this.isFrozen() || this._hlRaf) return;
       this._hlRaf = requestAnimationFrame(() => {

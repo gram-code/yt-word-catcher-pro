@@ -713,6 +713,12 @@ describe('UI modals & SubtitleSelectionController', () => {
       assert.equal(frozen, true);
       dom.dispatchWindow('mouseup', { button: 0, clientX: 200, clientY: 200, detail: 1, target: outside });
       assert.equal(frozen, false);
+
+      // Touch start freezes immediately; touchcancel unfreezes cleanly
+      container.dispatchEvent('touchstart', {});
+      assert.equal(frozen, true);
+      container.dispatchEvent('touchcancel', {});
+      assert.equal(frozen, false);
       ctrl.destroy();
 
       // 2) SettingsModal: DeepL sentinel preserved across reorder + invalid key blocks save without wiping + handoff reverts preview
@@ -770,12 +776,50 @@ describe('UI modals & SubtitleSelectionController', () => {
       dom.dispatchWindow('keydown', { code: 'Enter', target: anchor, composedPath: () => [anchor, vm.host], preventDefault() { enterPrevented = true; }, stopPropagation() {} });
       assert.equal(enterPrevented, false);
 
-      // External update removing 'beta' while still on Flashcards tab must refresh visible deck immediately
+      // External update adding 'gamma' while studying active card must preserve active card word and flip state
+      const activeBefore = vm.modal.querySelectorAll('.ywc-card-word')[0].textContent;
+      vm.modal.querySelectorAll('.ywc-card-box')[0].onclick(); // flip active card
+      wordsMap = {
+        'en-ru': [
+          { w: 'alpha', tr: 'альфа', read: '', ctx: '', url: '' },
+          { w: 'beta', tr: 'бета', read: '', ctx: '', url: '' },
+          { w: 'gamma', tr: 'гамма', read: '', ctx: '', url: '' },
+        ],
+      };
+      vm.syncExternalWords(wordsMap);
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-word')[0].textContent, activeBefore);
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-tr')[0].style.display, 'block');
+      assert.ok(vm.modal.querySelectorAll('.ywc-card-hint')[0].textContent.startsWith('1 / 3'));
+
+      // External update removing 'beta' & 'gamma' while still on Flashcards tab must refresh visible deck immediately
       wordsMap = { 'en-ru': [{ w: 'alpha', tr: 'альфа', read: '', ctx: '', url: '' }] };
       vm.syncExternalWords(wordsMap);
       assert.equal(vm.modal.querySelectorAll('.ywc-card-word')[0].textContent, 'alpha');
       assert.ok(vm.modal.querySelectorAll('.ywc-card-hint')[0].textContent.startsWith('1 / 1'));
       vm.close({ handoff: false, resumeVideo: false });
+
+      // Large Word List pagination: 125 words initially renders 100 rows + "Show more (+25)" button
+      const bigWords = Array.from({ length: 125 }, (_, i) => ({
+        w: `word${i}`, tr: `перевод${i}`, read: '', ctx: '', url: '',
+      }));
+      const bigVm = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => ({ 'en-ru': bigWords }),
+        onOpen: () => {},
+        onClose: () => {},
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+      const bigTabs = bigVm.modal.querySelectorAll('.ywc-tab');
+      bigTabs[1].onclick();
+      assert.equal(bigVm.modal.querySelectorAll('.ywc-word-row').length, 100);
+      const moreBtn = bigVm.modal.querySelectorAll('.ywc-list-more')[0];
+      assert.ok(moreBtn && moreBtn.textContent.includes('+25'));
+      moreBtn.onclick();
+      assert.equal(bigVm.modal.querySelectorAll('.ywc-word-row').length, 125);
+      assert.equal(bigVm.modal.querySelectorAll('.ywc-list-more').length, 0);
+      bigVm.close({ handoff: false, resumeVideo: false });
 
       // 4) Language pair change while popup is open closes popup so words are never saved to the wrong pair
       let externalCb = null;

@@ -25,6 +25,7 @@ export class AppStore {
     this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
     this._configListeners = new Set();
     this._wordsListeners = new Set();
+    this._writeErrorListeners = new Set();
     this._corruptKey = null;
 
     this._config = this.reloadConfig();
@@ -38,6 +39,9 @@ export class AppStore {
       onExternalWords: () => {
         this._wordsMap = this.reloadWords();
         this._emitWords({ external: true });
+      },
+      onWriteError: err => {
+        this._emitWriteError(err);
       },
     });
   }
@@ -243,12 +247,21 @@ export class AppStore {
     return () => this._wordsListeners.delete(listener);
   }
 
+  subscribeWriteError(listener) {
+    this._writeErrorListeners.add(listener);
+    return () => this._writeErrorListeners.delete(listener);
+  }
+
   _emitConfig(meta = { external: false }) {
     this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
   }
 
   _emitWords(meta = { external: false }) {
     this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
+  }
+
+  _emitWriteError(err) {
+    this._writeErrorListeners.forEach(fn => { try { fn(err); } catch {} });
   }
 
   destroy() {
@@ -258,5 +271,6 @@ export class AppStore {
     }
     this._configListeners.clear();
     this._wordsListeners.clear();
+    this._writeErrorListeners.clear();
   }
 }

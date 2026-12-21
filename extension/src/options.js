@@ -5,6 +5,7 @@ import { TranslationManager } from '../../src/services/providers.js';
 import { TtsService } from '../../src/services/tts-service.js';
 import { AppStore } from '../../src/storage/app-store.js';
 import { SettingsModal } from '../../src/ui/settings-modal.js';
+import { showToast } from '../../src/ui/toast.js';
 import { VocabularyModal } from '../../src/ui/vocabulary-modal.js';
 import { getExtensionApi } from './browser-api.js';
 import { createExtensionHttpTransport } from './extension-http-transport.js';
@@ -99,6 +100,9 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
     if (meta?.external && activeModal instanceof VocabularyModal) {
       activeModal.syncExternalWords(wordsMap);
     }
+  });
+  store.subscribeWriteError(() => {
+    showToast(I18n.t('storage_write_err'), 8000, store.getConfig().theme, 'warn');
   });
 
   applyThemeAndLabels();

@@ -1,4 +1,4 @@
-import { DEEPL_STORED_SENTINEL } from '../config/constants.js';
+import { DEEPL_STORED_SENTINEL, PROVIDER_IDS, getProviderLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
 import { isConfiguredDeepLKey, isValidDeepLKey } from '../domain/schema.js';
 import { HttpError } from './http-client.js';
@@ -30,9 +30,8 @@ export class GoogleProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
-    const sl = encodeURIComponent(mapLang(cfg.studyLang));
-    const tl = encodeURIComponent(mapLang(cfg.nativeLang));
+    const sl = encodeURIComponent(getProviderLang(cfg.studyLang, 'google', 'source'));
+    const tl = encodeURIComponent(getProviderLang(cfg.nativeLang, 'google', 'target'));
     const res = await this.http.request({
       method: 'GET',
       url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
@@ -78,9 +77,8 @@ export class EdgeProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const mapLang = code => (code === 'zh' ? 'zh-Hans' : code);
-    const from = encodeURIComponent(mapLang(cfg.studyLang));
-    const to = encodeURIComponent(mapLang(cfg.nativeLang));
+    const from = encodeURIComponent(getProviderLang(cfg.studyLang, 'edge', 'source'));
+    const to = encodeURIComponent(getProviderLang(cfg.nativeLang, 'edge', 'target'));
     const url = `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`;
     const body = JSON.stringify([{ Text: text }]);
 
@@ -141,11 +139,8 @@ export class DeepLProvider extends TranslationProvider {
     const apiUrl = (useStoredKey || isFreeKey)
       ? 'https://api-free.deepl.com/v2/translate'
       : 'https://api.deepl.com/v2/translate';
-    let targetLang = cfg.nativeLang.toUpperCase();
-    if (targetLang === 'EN') targetLang = 'EN-US';
-    if (targetLang === 'PT') targetLang = 'PT-PT';
-    if (targetLang === 'ZH') targetLang = 'ZH-HANS';
-    const sourceLang = cfg.studyLang.toUpperCase();
+    const targetLang = getProviderLang(cfg.nativeLang, 'deepl', 'target');
+    const sourceLang = getProviderLang(cfg.studyLang, 'deepl', 'source');
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (!useStoredKey) headers.Authorization = `DeepL-Auth-Key ${key}`;
     const res = await this.http.request({
@@ -168,9 +163,8 @@ export class MyMemoryProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
-    const sl = encodeURIComponent(mapLang(cfg.studyLang));
-    const tl = encodeURIComponent(mapLang(cfg.nativeLang));
+    const sl = encodeURIComponent(getProviderLang(cfg.studyLang, 'mymemory', 'source'));
+    const tl = encodeURIComponent(getProviderLang(cfg.nativeLang, 'mymemory', 'target'));
     const res = await this.http.request({
       method: 'GET',
       url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
@@ -196,7 +190,7 @@ export class TranslationManager {
       deepl: new DeepLProvider(this.http, this.t),
       mymemory: new MyMemoryProvider(this.http, this.t),
     };
-    this.defaultOrder = ['google', 'edge', 'deepl', 'mymemory'];
+    this.defaultOrder = [...PROVIDER_IDS];
   }
 
   getProvider(id) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POS_MAP, UI_LANGS } from '../src/config/constants.js';
+import { POS_MAP, UI_LANGS, getProviderLang } from '../src/config/constants.js';
 import { I18n } from '../src/i18n/i18n.js';
 import { DOM } from '../src/utils/dom.js';
 
@@ -120,6 +120,26 @@ describe('DOM & I18n', () => {
     const m3 = makeSelectionMock([hl, lead, w1, mid, w2, trail], trail, 0, trail, 2);
     assert.equal(DOM.snapSelectionToTokens(m3.box, m3.sel), false);
     assert.equal(m3.getSnapped(), null);
+
+    // Over-drag: starts inside w2 and releases slightly outside box -> clamps to end of box cleanly
+    const outsideNode = makeText('outside');
+    const m4 = makeSelectionMock([hl, lead, w1, mid, w2, trail], w2.childNodes[0], 0, outsideNode, 3);
+    assert.equal(DOM.snapSelectionToTokens(m4.box, m4.sel), true);
+    assert.deepEqual(m4.getSnapped(), { box: m4.box, s: 4, box2: m4.box, e: 5 });
+
+    // Both endpoints outside box -> must return false
+    const m5 = makeSelectionMock([hl, lead, w1, mid, w2, trail], outsideNode, 0, outsideNode, 5);
+    assert.equal(DOM.snapSelectionToTokens(m5.box, m5.sel), false);
+    assert.equal(m5.getSnapped(), null);
+
+    // Centralized provider language mappings
+    assert.equal(getProviderLang('zh', 'google'), 'zh-CN');
+    assert.equal(getProviderLang('zh', 'googleTts'), 'zh-CN');
+    assert.equal(getProviderLang('zh', 'edge'), 'zh-Hans');
+    assert.equal(getProviderLang('zh', 'deepl', 'target'), 'ZH-HANS');
+    assert.equal(getProviderLang('zh', 'deepl', 'source'), 'ZH');
+    assert.equal(getProviderLang('pt', 'deepl', 'target'), 'PT-PT');
+    assert.equal(getProviderLang('en', 'deepl', 'target'), 'EN-US');
   });
 
   it('highlights context with word boundaries for spaced languages, substring for ja/zh, and Turkish locale case', () => {

@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        12.0.0
+// @version        12.0.1
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -42,18 +42,18 @@
   // --- src/config/constants.js ---
 
   const LANGUAGES = {
-    en: { code: 'en', native: 'English',    tts: 'en-US' },
+    en: { code: 'en', native: 'English',    tts: 'en-US', deeplTarget: 'EN-US' },
     ru: { code: 'ru', native: 'Русский',    tts: 'ru-RU' },
     es: { code: 'es', native: 'Español',    tts: 'es-ES' },
     de: { code: 'de', native: 'Deutsch',    tts: 'de-DE' },
     fr: { code: 'fr', native: 'Français',   tts: 'fr-FR' },
     it: { code: 'it', native: 'Italiano',   tts: 'it-IT' },
-    pt: { code: 'pt', native: 'Português',  tts: 'pt-PT' },
+    pt: { code: 'pt', native: 'Português',  tts: 'pt-PT', deeplTarget: 'PT-PT' },
     pl: { code: 'pl', native: 'Polski',     tts: 'pl-PL' },
     uk: { code: 'uk', native: 'Українська', tts: 'uk-UA' },
     ja: { code: 'ja', native: '日本語',      tts: 'ja-JP' },
     ko: { code: 'ko', native: '한국어',      tts: 'ko-KR' },
-    zh: { code: 'zh', native: '中文',        tts: 'zh-CN' },
+    zh: { code: 'zh', native: '中文',        tts: 'zh-CN', google: 'zh-CN', googleTts: 'zh-CN', edge: 'zh-Hans', mymemory: 'zh-CN', deeplTarget: 'ZH-HANS' },
     nl: { code: 'nl', native: 'Nederlands', tts: 'nl-NL' },
     tr: { code: 'tr', native: 'Türkçe',     tts: 'tr-TR' },
   };
@@ -61,8 +61,27 @@
   const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
   const TRANS_LANGS = Object.keys(LANGUAGES);
 
+  const PROVIDER_IDS = ['google', 'edge', 'deepl', 'mymemory'];
+  const TTS_ENGINES = [
+    { id: 'google', nameKey: 'tts_google', hintKey: 'tts_google_hint' },
+    { id: 'os',     nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
+  ];
+  const TTS_ENGINE_IDS = TTS_ENGINES.map(e => e.id);
+
   const isNoSpaceLang = lang => lang === 'ja' || lang === 'zh';
   const toHtmlLang = lang => (lang === 'zh' ? 'zh-Hans' : (Object.hasOwn(LANGUAGES, lang) ? lang : 'en'));
+
+  function getProviderLang(code, provider, role = 'source') {
+    const entry = Object.hasOwn(LANGUAGES, code) ? LANGUAGES[code] : null;
+    if (provider === 'deepl') {
+      if (role === 'target' && entry?.deeplTarget) return entry.deeplTarget;
+      return String(entry?.code || code || 'en').toUpperCase();
+    }
+    if (entry && Object.hasOwn(entry, provider) && entry[provider]) {
+      return entry[provider];
+    }
+    return entry?.code || code;
+  }
 
   const FONT_PRESETS = [
     { id: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', nameKey: 'font_sys' },
@@ -85,8 +104,8 @@
     nativeLang: 'en',
     uiLang: 'en',
     theme: 'youtube',
-    ttsOrder: ['google', 'os'],
-    providerOrder: ['google', 'edge', 'deepl', 'mymemory'],
+    ttsOrder: [...TTS_ENGINE_IDS],
+    providerOrder: [...PROVIDER_IDS],
     fontSize: 22,
     fontFamily: '"Roboto", Arial, sans-serif',
     bgOpacity: 85,
@@ -293,6 +312,7 @@
     vocab_title: 'Saved Vocabulary', tab_cards: 'Flashcards', tab_list: 'Word List', tab_export: 'Export & Backup',
     search_placeholder: 'Search word, translation, or context...',
     list_no_matches: 'No matching words found.',
+    list_show_more: 'Show more',
     btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
     import_ok: 'Imported', import_skipped: 'skipped', import_err: 'Invalid backup JSON file.',
     vocab_empty: 'Your vocabulary is empty. Click on any subtitle word and press ⭐ to save it.',
@@ -303,6 +323,7 @@
     anki_video_link: '▶ Video timestamp',
 
     corrupt_toast: '⚠️ Dictionary backup found. Your data may have been corrupted. Export your words now and check the backup key: ',
+    storage_write_err: '⚠️ Could not save changes (browser storage may be full). Export a backup to avoid data loss.',
     toast_enabled: 'Custom subtitles enabled',
     toast_disabled: 'Custom subtitles disabled (native YouTube captions restored)',
 
@@ -398,6 +419,7 @@
     tab_cards: 'Карточки', tab_list: 'Список слов', tab_export: 'Экспорт и бэкап',
     search_placeholder: 'Поиск слова, перевода или контекста...',
     list_no_matches: 'Совпадений не найдено.',
+    list_show_more: 'Показать ещё',
     btn_dl_json: '💾 Бэкап (.json)', btn_import_json: '📥 Импорт (.json)',
     import_ok: 'Импортировано', import_skipped: 'пропущено', import_err: 'Некорректный JSON-файл бэкапа.',
     vocab_empty: 'В этой языковой паре пока нет слов. Нажмите на слово в субтитрах и выберите ⭐, чтобы добавить его.',
@@ -408,6 +430,7 @@
     anki_video_link: '▶ Момент в видео',
 
     corrupt_toast: '⚠️ Обнаружена резервная копия словаря. Возможно, данные были повреждены. Сделайте экспорт и проверьте резервный ключ: ',
+    storage_write_err: '⚠️ Не удалось сохранить изменения (возможно, переполнено хранилище браузера). Сделайте резервную копию.',
     toast_enabled: 'Интерактивные субтитры включены',
     toast_disabled: 'Интерактивные субтитры отключены (возвращены нативные субтитры YouTube)',
 
@@ -502,6 +525,7 @@
     vocab_title: 'Vocabulario guardado', tab_cards: 'Tarjetas', tab_list: 'Lista', tab_export: 'Exportar y copia',
     search_placeholder: 'Buscar palabra, traducción o contexto...',
     list_no_matches: 'No se encontraron coincidencias.',
+    list_show_more: 'Mostrar más',
     btn_dl_json: '💾 Copia (.json)', btn_import_json: '📥 Importar (.json)',
     import_ok: 'Importadas', import_skipped: 'omitidas', import_err: 'Archivo JSON de respaldo no válido.',
     vocab_empty: 'No hay palabras en este par de idiomas. Haz clic en una palabra y pulsa ⭐ para añadirla.',
@@ -512,6 +536,7 @@
     anki_video_link: '▶ Momento del video',
 
     corrupt_toast: '⚠️ Se encontró una copia de respaldo del diccionario. Tus datos pueden estar corruptos. Exporta tus palabras ahora. Clave de respaldo: ',
+    storage_write_err: '⚠️ No se pudieron guardar los cambios (el almacenamiento del navegador puede estar lleno). Exporta una copia de seguridad.',
     toast_enabled: 'Subtítulos interactivos activados',
     toast_disabled: 'Subtítulos interactivos desactivados (subtítulos nativos de YouTube restaurados)',
 
@@ -606,6 +631,7 @@
     vocab_title: 'Gespeicherter Wortschatz', tab_cards: 'Karteikarten', tab_list: 'Wortliste', tab_export: 'Export & Backup',
     search_placeholder: 'Wort, Übersetzung oder Kontext suchen...',
     list_no_matches: 'Keine passenden Wörter gefunden.',
+    list_show_more: 'Mehr anzeigen',
     btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
     import_ok: 'Importiert', import_skipped: 'übersprungen', import_err: 'Ungültige JSON-Backup-Datei.',
     vocab_empty: 'Für dieses Sprachenpaar sind noch keine Vokabeln gespeichert. Klicke auf ein Wort und drücke ⭐.',
@@ -616,6 +642,7 @@
     anki_video_link: '▶ Video-Zeitstempel',
 
     corrupt_toast: '⚠️ Wörterbuch-Backup gefunden. Deine Daten könnten beschädigt sein. Exportiere jetzt deine Wörter. Backup-Schlüssel: ',
+    storage_write_err: '⚠️ Änderungen konnten nicht gespeichert werden (Browserspeicher evtl. voll). Exportiere ein Backup.',
     toast_enabled: 'Interaktive Untertitel aktiviert',
     toast_disabled: 'Interaktive Untertitel deaktiviert (native YouTube-Untertitel aktiv)',
 
@@ -710,6 +737,7 @@
     vocab_title: 'Vocabulaire enregistré', tab_cards: 'Cartes', tab_list: 'Liste', tab_export: 'Export & Sauvegarde',
     search_placeholder: 'Rechercher un mot, une traduction ou un contexte...',
     list_no_matches: 'Aucun mot correspondant.',
+    list_show_more: 'Afficher plus',
     btn_dl_json: '💾 Sauvegarde (.json)', btn_import_json: '📥 Importer (.json)',
     import_ok: 'Importés', import_skipped: 'ignorés', import_err: 'Fichier de sauvegarde JSON invalide.',
     vocab_empty: 'Aucun mot dans cette paire de langues. Cliquez sur un mot dans les sous-titres et appuyez sur ⭐.',
@@ -720,6 +748,7 @@
     anki_video_link: '▶ Moment de la vidéo',
 
     corrupt_toast: '⚠️ Une sauvegarde du dictionnaire a été trouvée. Vos données pourraient être corrompues. Exportez vos mots maintenant. Clé de sauvegarde : ',
+    storage_write_err: '⚠️ Impossible d\'enregistrer les modifications (stockage navigateur peut-être plein). Exportez une sauvegarde.',
     toast_enabled: 'Sous-titres interactifs activés',
     toast_disabled: 'Sous-titres interactifs désactivés (sous-titres natifs YouTube restaurés)',
 
@@ -889,7 +918,7 @@
   }
 
   function sanitizeTtsOrder(arr) {
-    const def = ['google', 'os'];
+    const def = TTS_ENGINE_IDS;
     const seen = new Set();
     const out = [];
     (Array.isArray(arr) ? arr : []).forEach(id => {
@@ -1064,9 +1093,8 @@
     }
 
     async translate(text, cfg, signal) {
-      const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
-      const sl = encodeURIComponent(mapLang(cfg.studyLang));
-      const tl = encodeURIComponent(mapLang(cfg.nativeLang));
+      const sl = encodeURIComponent(getProviderLang(cfg.studyLang, 'google', 'source'));
+      const tl = encodeURIComponent(getProviderLang(cfg.nativeLang, 'google', 'target'));
       const res = await this.http.request({
         method: 'GET',
         url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
@@ -1112,9 +1140,8 @@
     }
 
     async translate(text, cfg, signal) {
-      const mapLang = code => (code === 'zh' ? 'zh-Hans' : code);
-      const from = encodeURIComponent(mapLang(cfg.studyLang));
-      const to = encodeURIComponent(mapLang(cfg.nativeLang));
+      const from = encodeURIComponent(getProviderLang(cfg.studyLang, 'edge', 'source'));
+      const to = encodeURIComponent(getProviderLang(cfg.nativeLang, 'edge', 'target'));
       const url = `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`;
       const body = JSON.stringify([{ Text: text }]);
 
@@ -1175,11 +1202,8 @@
       const apiUrl = (useStoredKey || isFreeKey)
         ? 'https://api-free.deepl.com/v2/translate'
         : 'https://api.deepl.com/v2/translate';
-      let targetLang = cfg.nativeLang.toUpperCase();
-      if (targetLang === 'EN') targetLang = 'EN-US';
-      if (targetLang === 'PT') targetLang = 'PT-PT';
-      if (targetLang === 'ZH') targetLang = 'ZH-HANS';
-      const sourceLang = cfg.studyLang.toUpperCase();
+      const targetLang = getProviderLang(cfg.nativeLang, 'deepl', 'target');
+      const sourceLang = getProviderLang(cfg.studyLang, 'deepl', 'source');
       const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
       if (!useStoredKey) headers.Authorization = `DeepL-Auth-Key ${key}`;
       const res = await this.http.request({
@@ -1202,9 +1226,8 @@
     }
 
     async translate(text, cfg, signal) {
-      const mapLang = code => (code === 'zh' ? 'zh-CN' : code);
-      const sl = encodeURIComponent(mapLang(cfg.studyLang));
-      const tl = encodeURIComponent(mapLang(cfg.nativeLang));
+      const sl = encodeURIComponent(getProviderLang(cfg.studyLang, 'mymemory', 'source'));
+      const tl = encodeURIComponent(getProviderLang(cfg.nativeLang, 'mymemory', 'target'));
       const res = await this.http.request({
         method: 'GET',
         url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
@@ -1230,7 +1253,7 @@
         deepl: new DeepLProvider(this.http, this.t),
         mymemory: new MyMemoryProvider(this.http, this.t),
       };
-      this.defaultOrder = ['google', 'edge', 'deepl', 'mymemory'];
+      this.defaultOrder = [...PROVIDER_IDS];
     }
 
     getProvider(id) {
@@ -1317,6 +1340,11 @@
       this.activeReqId = 0;
       this._fetchAc = null;
       this._revokeTimers = new Set();
+      // Pluggable strategy table keyed by engine id (matches TTS_ENGINES).
+      this.engines = {
+        google: (clean, lang, ctx) => this._speakGoogle(clean, lang, ctx),
+        os: (clean, lang) => Promise.resolve(this.speakOs(clean, lang)),
+      };
     }
 
     stop() {
@@ -1355,37 +1383,39 @@
       this._revokeTimers.add(timer);
     }
 
+    async _speakGoogle(clean, lang, { key, reqId, signal }) {
+      if (this.cache.has(key)) {
+        return await this.playUrl(this.cache.get(key), reqId);
+      }
+      if (clean.length > 200) return false;
+      try {
+        const buf = await this.fetchGoogleTts(clean, lang, signal);
+        if (reqId !== this.activeReqId) return true;
+        const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+        this.remember(key, url);
+        return await this.playUrl(url, reqId);
+      } catch {
+        return false;
+      }
+    }
+
     async speak(text, lang, order) {
       const clean = String(text || '').trim();
       if (!clean) return;
       this.stop();
       const key = `${lang}|${clean}`;
-      const seq = Array.isArray(order) && order.length ? order : ['google', 'os'];
+      const seq = Array.isArray(order) && order.length ? order : TTS_ENGINE_IDS;
       const reqId = ++this.activeReqId;
       const ac = new AbortController();
       this._fetchAc = ac;
 
       try {
-        for (const m of seq) {
+        for (const id of seq) {
           if (reqId !== this.activeReqId) return;
-          if (m === 'os') {
-            if (this.speakOs(clean, lang)) return;
-            continue;
-          }
-          if (this.cache.has(key)) {
-            if (await this.playUrl(this.cache.get(key), reqId)) return;
-            if (reqId !== this.activeReqId) return;
-            continue;
-          }
-          if (clean.length <= 200) {
-            try {
-              const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
-              if (reqId !== this.activeReqId) return;
-              const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
-              this.remember(key, url);
-              if (await this.playUrl(url, reqId)) return;
-            } catch {}
-          }
+          const engine = Object.hasOwn(this.engines, id) ? this.engines[id] : null;
+          if (!engine) continue;
+          const ok = await engine(clean, lang, { key, reqId, signal: ac.signal });
+          if (ok || reqId !== this.activeReqId) return;
         }
         if (reqId === this.activeReqId && !seq.includes('os')) {
           this.speakOs(clean, lang);
@@ -1410,8 +1440,7 @@
     }
 
     async fetchGoogleTts(text, lang, signal = null) {
-      const langData = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
-      const ttsLang = (langData?.code === 'zh') ? 'zh-CN' : (langData?.code || lang);
+      const ttsLang = getProviderLang(lang, 'googleTts', 'source');
       const res = await this.http.request({
         method: 'GET',
         url: `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${encodeURIComponent(ttsLang)}&q=${encodeURIComponent(text)}`,
@@ -1615,8 +1644,10 @@
         if (!sel || sel.rangeCount === 0) return false;
         const range = sel.getRangeAt(0);
         if (range.collapsed) return false;
-        const inside = n => n === box || box.contains(n);
-        if (!inside(range.startContainer) || !inside(range.endContainer)) return false;
+        const inside = n => Boolean(n) && (n === box || box.contains(n));
+        const startInside = inside(range.startContainer);
+        const endInside = inside(range.endContainer);
+        if (!startInside && !endInside) return false;
 
         const children = box.childNodes;
         const len = children.length;
@@ -1647,8 +1678,8 @@
 
         const isWordNode = n => Boolean(n && n.nodeType === 1 && n.classList && n.classList.contains('ywc-w'));
         const minIdx = len > 0 && children[0].classList && children[0].classList.contains('ywc-hl-layer') ? 1 : 0;
-        let s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
-        let e = Math.min(len, edge(range.endContainer, range.endOffset, false));
+        let s = startInside ? Math.max(minIdx, edge(range.startContainer, range.startOffset, true)) : minIdx;
+        let e = endInside ? Math.min(len, edge(range.endContainer, range.endOffset, false)) : len;
         while (s < e && !isWordNode(children[s])) s++;
         while (e > s && !isWordNode(children[e - 1])) e--;
         if (s >= e) return false;
@@ -2054,6 +2085,7 @@
   .ywc-word-row-ctx { font-size: 12px; color: var(--ywc-mut); font-style: italic; margin-top: 4px; line-height: 1.35; }
   .ywc-word-row-ctx b { color: var(--ywc-fg); }
   .ywc-word-row-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .ywc-list-more { width: 100%; margin-top: 4px; }
   .ywc-import-status { font-size: 12px; margin-top: 8px; min-height: 16px; }
   .ywc-import-ok { color: var(--ywc-ok); }
   .ywc-import-err { color: var(--ywc-err); }
@@ -2599,17 +2631,14 @@
       secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('tts_order_hint')));
       const ttsListWrap = DOM.el('div');
       secLangs.appendChild(ttsListWrap);
-      const TTS_CONFIG = {
-        google: { nameKey: 'tts_google', hintKey: 'tts_google_hint' },
-        os:     { nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
-      };
+      const ttsById = Object.fromEntries(TTS_ENGINES.map(e => [e.id, e]));
       const renderTts = (focusTarget = null) => {
         ttsListWrap.textContent = '';
         cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
         let btnToFocus = null;
         cfg.ttsOrder.forEach((id, i) => {
-          if (!Object.hasOwn(TTS_CONFIG, id)) return;
-          const item = TTS_CONFIG[id];
+          if (!Object.hasOwn(ttsById, id)) return;
+          const item = ttsById[id];
           const { opt: row, up, down } = makeRow(
             I18n.t(item.nameKey), i, cfg.ttsOrder.length,
             () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },
@@ -2800,6 +2829,19 @@
         this.overlay.clearHighlight();
         this.onFreeze(true);
       }, { signal });
+
+      // Freeze immediately on touchstart so captions do not advance mid-tap on touchscreens.
+      this.overlay.container.addEventListener('touchstart', () => {
+        this.overlay.clearHighlight();
+        this.onFreeze(true);
+      }, { passive: true, signal });
+
+      this.overlay.container.addEventListener('touchcancel', () => {
+        if (this.isFrozen() && !this.isModalOpen()) {
+          this.overlay.clearHighlight();
+          this.onUnfreeze(true);
+        }
+      }, { passive: true, signal });
 
       document.addEventListener('selectionchange', () => {
         if (!this.isFrozen() || this._hlRaf) return;
@@ -3312,6 +3354,8 @@
   // --- src/ui/vocabulary-modal.js ---
 
   const MAX_IMPORT_JSON_BYTES = 5_000_000;
+  const LIST_PAGE_SIZE = 100;
+  const LIST_DEBOUNCE_THRESHOLD = 150;
 
   class VocabularyModal extends BaseModal {
     constructor(opts) {
@@ -3324,6 +3368,7 @@
       this.cardKeyHandler = null;
       this.clearConfirmTimer = null;
       this.copyBtnTimer = null;
+      this._searchDebounceTimer = null;
       this.pairPills = new Map();
       this.exportTa = null;
       this.btnCopy = null;
@@ -3335,6 +3380,9 @@
       this._rebuildFlashcardPanel = null;
       this._cardsDirty = false;
       this._cardsEmpty = true;
+      this._exportDirty = false;
+      this._currentCardKey = '';
+      this._currentCardFlipped = false;
       this._activeTab = 'cards';
 
       this.wordsMap = opts.getWordsMap();
@@ -3424,13 +3472,18 @@
       }
     }
 
-    refreshExportContent() {
+    refreshExportContent(force = false) {
       if (this.exportTa) {
-        this.exportTa.value = AnkiExporter.buildDeckText(
-          this.list,
-          I18n.t('anki_video_link'),
-          studyLangFromPair(this.pair)
-        );
+        if (force || this._activeTab === 'export') {
+          this.exportTa.value = AnkiExporter.buildDeckText(
+            this.list,
+            I18n.t('anki_video_link'),
+            studyLangFromPair(this.pair)
+          );
+          this._exportDirty = false;
+        } else {
+          this._exportDirty = true;
+        }
       }
       const isEmpty = this.list.length === 0;
       const hasAnyWords = Object.keys(this.wordsMap).some(
@@ -3452,6 +3505,10 @@
       this.clearConfirmTimer = null;
       clearTimeout(this.copyBtnTimer);
       this.copyBtnTimer = null;
+      clearTimeout(this._searchDebounceTimer);
+      this._searchDebounceTimer = null;
+      this._currentCardKey = '';
+      this._currentCardFlipped = false;
       if (!keepTab) this._activeTab = 'cards';
       if (this.contentWrap) this.contentWrap.remove();
       this.wordsMap = this.opts.getWordsMap();
@@ -3516,6 +3573,9 @@
         if (name === 'cards' && this._cardsDirty && this._rebuildFlashcardPanel) {
           this._rebuildFlashcardPanel();
         }
+        if (name === 'export' && this._exportDirty) {
+          this.refreshExportContent(true);
+        }
         Object.entries(tabBtns).forEach(([k, b]) => {
           b.classList.toggle('active', k === name);
           b.setAttribute('aria-selected', k === name ? 'true' : 'false');
@@ -3541,17 +3601,28 @@
       const fcContent = DOM.el('div', 'ywc-tab-content');
       if (this.list.length === 0) {
         this._cardsEmpty = true;
+        this._currentCardKey = '';
+        this._currentCardFlipped = false;
         fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
         return fcContent;
       }
       this._cardsEmpty = false;
+      const [pairStudy, pairNative] = String(this.pair).split('-');
       const shuffled = [...this.list];
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
-      let idx = 0, isFlipped = false;
-      const [pairStudy, pairNative] = String(this.pair).split('-');
+      // Preserve the currently studied card across background sync rebuilds if it still exists.
+      let idx = 0;
+      let isFlipped = false;
+      if (this._currentCardKey) {
+        const keepIdx = shuffled.findIndex(x => normalizeWordKey(x.w, pairStudy) === this._currentCardKey);
+        if (keepIdx >= 0) {
+          if (keepIdx > 0) [shuffled[0], shuffled[keepIdx]] = [shuffled[keepIdx], shuffled[0]];
+          isFlipped = this._currentCardFlipped;
+        }
+      }
       const cardBox = DOM.el('div', 'ywc-card-box');
       cardBox.tabIndex = 0;
       cardBox.setAttribute('role', 'button');
@@ -3568,6 +3639,8 @@
 
       const renderCard = () => {
         const item = shuffled[idx];
+        this._currentCardKey = item ? normalizeWordKey(item.w, pairStudy) : '';
+        this._currentCardFlipped = isFlipped;
         wEl.textContent = item.w;
         if (isFlipped) {
           if (item.read) {
@@ -3683,8 +3756,10 @@
 
       const rowsWrap = DOM.el('div', 'ywc-word-list');
       const [pairStudy, pairNative] = String(this.pair).split('-');
+      let visibleLimit = LIST_PAGE_SIZE;
 
-      const renderRows = () => {
+      const renderRows = ({ resetLimit = false } = {}) => {
+        if (resetLimit) visibleLimit = LIST_PAGE_SIZE;
         rowsWrap.textContent = '';
         if (!this.list.length) {
           rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
@@ -3707,8 +3782,10 @@
           return;
         }
 
-        // Show newest words first for quick review.
-        [...filtered].reverse().forEach(item => {
+        // Show newest words first and cap initial DOM nodes for large dictionaries.
+        const reversed = [...filtered].reverse();
+        const slice = reversed.slice(0, visibleLimit);
+        slice.forEach(item => {
           const row = DOM.el('div', 'ywc-word-row');
           const main = DOM.el('div', 'ywc-word-row-main');
 
@@ -3772,11 +3849,33 @@
           row.append(main, actions);
           rowsWrap.appendChild(row);
         });
+
+        const remaining = reversed.length - slice.length;
+        if (remaining > 0) {
+          const btnMore = DOM.el('button', 'ywc-btn ywc-list-more', `${I18n.t('list_show_more')} (+${remaining})`);
+          btnMore.type = 'button';
+          btnMore.onclick = () => {
+            visibleLimit += LIST_PAGE_SIZE;
+            renderRows();
+          };
+          rowsWrap.appendChild(btnMore);
+        }
       };
 
-      searchInp.oninput = renderRows;
-      this._renderListItems = renderRows;
-      renderRows();
+      searchInp.oninput = () => {
+        clearTimeout(this._searchDebounceTimer);
+        this._searchDebounceTimer = null;
+        if (this.list.length > LIST_DEBOUNCE_THRESHOLD) {
+          this._searchDebounceTimer = setTimeout(() => {
+            this._searchDebounceTimer = null;
+            if (!this.isClosed) renderRows({ resetLimit: true });
+          }, 100);
+        } else {
+          renderRows({ resetLimit: true });
+        }
+      };
+      this._renderListItems = () => renderRows();
+      renderRows({ resetLimit: true });
       listContent.append(searchInp, rowsWrap);
       return listContent;
     }
@@ -3937,7 +4036,7 @@
         this.switchPair(this.pair, true);
       };
 
-      this.refreshExportContent();
+      this.refreshExportContent(true);
       exBar.append(btnCopy, btnDl, btnDlAll, btnDlJson);
       if (btnImportJson) exBar.appendChild(btnImportJson);
       exBar.appendChild(btnClear);
@@ -3954,6 +4053,8 @@
       this.clearConfirmTimer = null;
       clearTimeout(this.copyBtnTimer);
       this.copyBtnTimer = null;
+      clearTimeout(this._searchDebounceTimer);
+      this._searchDebounceTimer = null;
       super.close(opts);
     }
   }
@@ -4324,6 +4425,10 @@
         }
       });
 
+      this._unsubWriteErr = this.store.subscribeWriteError(() => {
+        showToast(I18n.t('storage_write_err'), 8000, this.store.getConfig().theme, 'warn');
+      });
+
       this._hotkeyAc = new AbortController();
       document.addEventListener('keydown', e => {
         if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyY') return;
@@ -4640,6 +4745,7 @@
       }
       if (this._unsubWords) { this._unsubWords(); this._unsubWords = null; }
       if (this._unsubConfig) { this._unsubConfig(); this._unsubConfig = null; }
+      if (this._unsubWriteErr) { this._unsubWriteErr(); this._unsubWriteErr = null; }
       this.youtube.destroy();
       this.store.destroy();
       this.tts.clearCache();
@@ -4665,6 +4771,7 @@
       this._browserLang = browserLang ?? (typeof navigator !== 'undefined' ? navigator.language : 'en');
       this._configListeners = new Set();
       this._wordsListeners = new Set();
+      this._writeErrorListeners = new Set();
       this._corruptKey = null;
 
       this._config = this.reloadConfig();
@@ -4678,6 +4785,9 @@
         onExternalWords: () => {
           this._wordsMap = this.reloadWords();
           this._emitWords({ external: true });
+        },
+        onWriteError: err => {
+          this._emitWriteError(err);
         },
       });
     }
@@ -4883,12 +4993,21 @@
       return () => this._wordsListeners.delete(listener);
     }
 
+    subscribeWriteError(listener) {
+      this._writeErrorListeners.add(listener);
+      return () => this._writeErrorListeners.delete(listener);
+    }
+
     _emitConfig(meta = { external: false }) {
       this._configListeners.forEach(fn => { try { fn(this._config, meta); } catch {} });
     }
 
     _emitWords(meta = { external: false }) {
       this._wordsListeners.forEach(fn => { try { fn(this._wordsMap, meta); } catch {} });
+    }
+
+    _emitWriteError(err) {
+      this._writeErrorListeners.forEach(fn => { try { fn(err); } catch {} });
     }
 
     destroy() {
@@ -4898,6 +5017,7 @@
       }
       this._configListeners.clear();
       this._wordsListeners.clear();
+      this._writeErrorListeners.clear();
     }
   }
 

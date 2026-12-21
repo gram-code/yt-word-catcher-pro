@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ALLOWED_API_HOSTS,
+  ALLOWED_API_PATHS,
   DEEPL_STORED_SENTINEL,
   DEFAULT_CONFIG,
   STORAGE_KEYS,
@@ -419,6 +420,25 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
 
     store.destroy();
     store2.destroy();
+
+    // When storage.local.set rejects (e.g. quota exceeded), adapter rolls back cache and notifies onWriteError
+    const failingMock = createMockExtensionApi({
+      [STORAGE_KEYS.WORDS]: { 'en-ru': [{ w: 'kept', tr: 'сохранено', read: '', ctx: '', url: '', d: '2026-12-21' }] },
+      [STORAGE_KEYS.WORDS_TS]: 1000,
+    });
+    const adapter3 = new ExtensionStorageAdapter({ api: failingMock.api, now: () => 5000, maskSecrets: true });
+    await adapter3.init();
+    const store3 = new AppStore(adapter3, { browserLang: 'en-US' });
+    let writeErrors = 0;
+    store3.subscribeWriteError(() => { writeErrors++; });
+    failingMock.api.storage.local.set = async () => { throw new Error('QUOTA_BYTES quota exceeded'); };
+
+    store3.toggleWord('overflow', 'переполнение', '', '', '', 'en-ru');
+    await adapter3.flush();
+    assert.equal(writeErrors, 1);
+    assert.equal(store3.hasWord('overflow', 'en-ru'), false);
+    assert.equal(store3.hasWord('kept', 'en-ru'), true);
+    store3.destroy();
   });
 
   it('builds clean Chrome and Firefox MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {
@@ -446,11 +466,17 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       if (target === 'firefox') {
         assert.deepEqual(manifest.background, { scripts: ['background.js'] });
         assert.ok(manifest.browser_specific_settings?.gecko?.id);
-        assert.equal(manifest.browser_specific_settings?.gecko?.strict_min_version, '125.0');
+        assert.equal(manifest.browser_specific_settings?.gecko?.strict_min_version, '140.0');
       } else {
         assert.deepEqual(manifest.background, { service_worker: 'background.js' });
         assert.equal(Object.hasOwn(manifest.background, 'persistent'), false);
       }
+
+      // Single-source-of-truth host parity across constants.js, meta.user.js, and manifests
+      assert.deepEqual(Object.keys(ALLOWED_API_PATHS).sort(), [...ALLOWED_API_HOSTS].sort());
+      const metaSrc = fs.readFileSync(path.join(ROOT, 'src', 'meta.user.js'), 'utf8');
+      const connectHosts = [...metaSrc.matchAll(/^\/\/ @connect\s+(\S+)\s*$/gm)].map(m => m[1]).sort();
+      assert.deepEqual(connectHosts, [...ALLOWED_API_HOSTS].sort());
 
       // TTS Referer uses a session DNR rule scoped to tabIds: [-1], not a global static ruleset
       assert.equal(manifest.declarative_net_request, undefined);

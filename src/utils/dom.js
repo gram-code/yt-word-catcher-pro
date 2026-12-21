@@ -145,8 +145,10 @@ export class DOM {
       if (!sel || sel.rangeCount === 0) return false;
       const range = sel.getRangeAt(0);
       if (range.collapsed) return false;
-      const inside = n => n === box || box.contains(n);
-      if (!inside(range.startContainer) || !inside(range.endContainer)) return false;
+      const inside = n => Boolean(n) && (n === box || box.contains(n));
+      const startInside = inside(range.startContainer);
+      const endInside = inside(range.endContainer);
+      if (!startInside && !endInside) return false;
 
       const children = box.childNodes;
       const len = children.length;
@@ -177,8 +179,8 @@ export class DOM {
 
       const isWordNode = n => Boolean(n && n.nodeType === 1 && n.classList && n.classList.contains('ywc-w'));
       const minIdx = len > 0 && children[0].classList && children[0].classList.contains('ywc-hl-layer') ? 1 : 0;
-      let s = Math.max(minIdx, edge(range.startContainer, range.startOffset, true));
-      let e = Math.min(len, edge(range.endContainer, range.endOffset, false));
+      let s = startInside ? Math.max(minIdx, edge(range.startContainer, range.startOffset, true)) : minIdx;
+      let e = endInside ? Math.min(len, edge(range.endContainer, range.endOffset, false)) : len;
       while (s < e && !isWordNode(children[s])) s++;
       while (e > s && !isWordNode(children[e - 1])) e--;
       if (s >= e) return false;

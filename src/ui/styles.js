@@ -233,6 +233,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 .ywc-word-row-ctx { font-size: 12px; color: var(--ywc-mut); font-style: italic; margin-top: 4px; line-height: 1.35; }
 .ywc-word-row-ctx b { color: var(--ywc-fg); }
 .ywc-word-row-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.ywc-list-more { width: 100%; margin-top: 4px; }
 .ywc-import-status { font-size: 12px; margin-top: 8px; min-height: 16px; }
 .ywc-import-ok { color: var(--ywc-ok); }
 .ywc-import-err { color: var(--ywc-err); }

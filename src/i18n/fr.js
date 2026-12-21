@@ -75,6 +75,7 @@ export const LOCALE_FR = {
   vocab_title: 'Vocabulaire enregistré', tab_cards: 'Cartes', tab_list: 'Liste', tab_export: 'Export & Sauvegarde',
   search_placeholder: 'Rechercher un mot, une traduction ou un contexte...',
   list_no_matches: 'Aucun mot correspondant.',
+  list_show_more: 'Afficher plus',
   btn_dl_json: '💾 Sauvegarde (.json)', btn_import_json: '📥 Importer (.json)',
   import_ok: 'Importés', import_skipped: 'ignorés', import_err: 'Fichier de sauvegarde JSON invalide.',
   vocab_empty: 'Aucun mot dans cette paire de langues. Cliquez sur un mot dans les sous-titres et appuyez sur ⭐.',
@@ -85,6 +86,7 @@ export const LOCALE_FR = {
   anki_video_link: '▶ Moment de la vidéo',
 
   corrupt_toast: '⚠️ Une sauvegarde du dictionnaire a été trouvée. Vos données pourraient être corrompues. Exportez vos mots maintenant. Clé de sauvegarde : ',
+  storage_write_err: '⚠️ Impossible d\'enregistrer les modifications (stockage navigateur peut-être plein). Exportez une sauvegarde.',
   toast_enabled: 'Sous-titres interactifs activés',
   toast_disabled: 'Sous-titres interactifs désactivés (sous-titres natifs YouTube restaurés)',
 

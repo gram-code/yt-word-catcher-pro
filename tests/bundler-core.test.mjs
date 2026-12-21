@@ -44,6 +44,44 @@ describe('bundler-core', () => {
     });
   });
 
+  it('handles RegExp literals containing quotes, braces, and comment tokens without corrupting subsequent exports or decl detection', () => {
+    withTempWorkspace({
+      'regex-heavy.js': [
+        "const HTML_RE = /[&<>\"']/g;",
+        "const WORD_RE = /[\\p{L}]+(?:['’\\-][\\p{L}]+)*/gu;",
+        'const COMMENT_LIKE_RE = /\\/* not a block comment */g;',
+        'const DIV = 10 / 2 / 5;',
+        'export const AFTER_REGEX = 123;',
+        'export function afterRegexFn() { return HTML_RE.test("\'") && WORD_RE.test("a\'b") && COMMENT_LIKE_RE.source.length > 0 && DIV === 1; }',
+      ].join('\n'),
+      'entry.js': [
+        "import { AFTER_REGEX, afterRegexFn } from './regex-heavy.js';",
+        'if (AFTER_REGEX !== 123 || !afterRegexFn()) throw new Error("failed");',
+      ].join('\n'),
+    }, dir => {
+      const { code } = bundleEntry({ entryPath: path.join(dir, 'entry.js'), rootDir: dir });
+      assert.equal(/^\s*export\s/m.test(code), false);
+      assert.doesNotThrow(() => new Function(code)());
+    });
+
+    // Duplicate top-level declaration AFTER a regex with quotes must still be caught
+    withTempWorkspace({
+      'a.js': [
+        "const r = /['\"]/g;",
+        'export const clash = r.source;',
+      ].join('\n'),
+      'entry.js': [
+        "import { clash } from './a.js';",
+        'const clash = 2;',
+      ].join('\n'),
+    }, dir => {
+      assert.throws(
+        () => bundleEntry({ entryPath: path.join(dir, 'entry.js'), rootDir: dir }),
+        /Duplicate top-level identifier "clash"/
+      );
+    });
+  });
+
   it('rejects aliased imports, external imports, circular dependencies, and duplicate destructured identifiers', () => {
     withTempWorkspace({
       'a.js': 'export const foo = 1;\n',

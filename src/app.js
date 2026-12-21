@@ -106,6 +106,10 @@ export class YTWordCatcherApp {
       }
     });
 
+    this._unsubWriteErr = this.store.subscribeWriteError(() => {
+      showToast(I18n.t('storage_write_err'), 8000, this.store.getConfig().theme, 'warn');
+    });
+
     this._hotkeyAc = new AbortController();
     document.addEventListener('keydown', e => {
       if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyY') return;
@@ -422,6 +426,7 @@ export class YTWordCatcherApp {
     }
     if (this._unsubWords) { this._unsubWords(); this._unsubWords = null; }
     if (this._unsubConfig) { this._unsubConfig(); this._unsubConfig = null; }
+    if (this._unsubWriteErr) { this._unsubWriteErr(); this._unsubWriteErr = null; }
     this.youtube.destroy();
     this.store.destroy();
     this.tts.clearCache();

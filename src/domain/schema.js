@@ -6,6 +6,7 @@ import {
   LANGUAGES,
   PAIR_RE,
   THEMES,
+  TTS_ENGINE_IDS,
   UI_LANGS,
 } from '../config/constants.js';
 
@@ -61,7 +62,7 @@ export function buildProviderOrder(primary) {
 }
 
 export function sanitizeTtsOrder(arr) {
-  const def = ['google', 'os'];
+  const def = TTS_ENGINE_IDS;
   const seen = new Set();
   const out = [];
   (Array.isArray(arr) ? arr : []).forEach(id => {

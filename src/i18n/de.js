@@ -75,6 +75,7 @@ export const LOCALE_DE = {
   vocab_title: 'Gespeicherter Wortschatz', tab_cards: 'Karteikarten', tab_list: 'Wortliste', tab_export: 'Export & Backup',
   search_placeholder: 'Wort, Übersetzung oder Kontext suchen...',
   list_no_matches: 'Keine passenden Wörter gefunden.',
+  list_show_more: 'Mehr anzeigen',
   btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
   import_ok: 'Importiert', import_skipped: 'übersprungen', import_err: 'Ungültige JSON-Backup-Datei.',
   vocab_empty: 'Für dieses Sprachenpaar sind noch keine Vokabeln gespeichert. Klicke auf ein Wort und drücke ⭐.',
@@ -85,6 +86,7 @@ export const LOCALE_DE = {
   anki_video_link: '▶ Video-Zeitstempel',
 
   corrupt_toast: '⚠️ Wörterbuch-Backup gefunden. Deine Daten könnten beschädigt sein. Exportiere jetzt deine Wörter. Backup-Schlüssel: ',
+  storage_write_err: '⚠️ Änderungen konnten nicht gespeichert werden (Browserspeicher evtl. voll). Exportiere ein Backup.',
   toast_enabled: 'Interaktive Untertitel aktiviert',
   toast_disabled: 'Interaktive Untertitel deaktiviert (native YouTube-Untertitel aktiv)',
 

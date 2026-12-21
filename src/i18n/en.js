@@ -75,6 +75,7 @@ export const LOCALE_EN = {
   vocab_title: 'Saved Vocabulary', tab_cards: 'Flashcards', tab_list: 'Word List', tab_export: 'Export & Backup',
   search_placeholder: 'Search word, translation, or context...',
   list_no_matches: 'No matching words found.',
+  list_show_more: 'Show more',
   btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
   import_ok: 'Imported', import_skipped: 'skipped', import_err: 'Invalid backup JSON file.',
   vocab_empty: 'Your vocabulary is empty. Click on any subtitle word and press ⭐ to save it.',
@@ -85,6 +86,7 @@ export const LOCALE_EN = {
   anki_video_link: '▶ Video timestamp',
 
   corrupt_toast: '⚠️ Dictionary backup found. Your data may have been corrupted. Export your words now and check the backup key: ',
+  storage_write_err: '⚠️ Could not save changes (browser storage may be full). Export a backup to avoid data loss.',
   toast_enabled: 'Custom subtitles enabled',
   toast_disabled: 'Custom subtitles disabled (native YouTube captions restored)',
 

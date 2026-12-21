@@ -1,16 +1,16 @@
 export const LANGUAGES = {
-  en: { code: 'en', native: 'English',    tts: 'en-US' },
+  en: { code: 'en', native: 'English',    tts: 'en-US', deeplTarget: 'EN-US' },
   ru: { code: 'ru', native: 'Русский',    tts: 'ru-RU' },
   es: { code: 'es', native: 'Español',    tts: 'es-ES' },
   de: { code: 'de', native: 'Deutsch',    tts: 'de-DE' },
   fr: { code: 'fr', native: 'Français',   tts: 'fr-FR' },
   it: { code: 'it', native: 'Italiano',   tts: 'it-IT' },
-  pt: { code: 'pt', native: 'Português',  tts: 'pt-PT' },
+  pt: { code: 'pt', native: 'Português',  tts: 'pt-PT', deeplTarget: 'PT-PT' },
   pl: { code: 'pl', native: 'Polski',     tts: 'pl-PL' },
   uk: { code: 'uk', native: 'Українська', tts: 'uk-UA' },
   ja: { code: 'ja', native: '日本語',      tts: 'ja-JP' },
   ko: { code: 'ko', native: '한국어',      tts: 'ko-KR' },
-  zh: { code: 'zh', native: '中文',        tts: 'zh-CN' },
+  zh: { code: 'zh', native: '中文',        tts: 'zh-CN', google: 'zh-CN', googleTts: 'zh-CN', edge: 'zh-Hans', mymemory: 'zh-CN', deeplTarget: 'ZH-HANS' },
   nl: { code: 'nl', native: 'Nederlands', tts: 'nl-NL' },
   tr: { code: 'tr', native: 'Türkçe',     tts: 'tr-TR' },
 };
@@ -18,8 +18,27 @@ export const LANGUAGES = {
 export const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
 export const TRANS_LANGS = Object.keys(LANGUAGES);
 
+export const PROVIDER_IDS = ['google', 'edge', 'deepl', 'mymemory'];
+export const TTS_ENGINES = [
+  { id: 'google', nameKey: 'tts_google', hintKey: 'tts_google_hint' },
+  { id: 'os',     nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
+];
+export const TTS_ENGINE_IDS = TTS_ENGINES.map(e => e.id);
+
 export const isNoSpaceLang = lang => lang === 'ja' || lang === 'zh';
 export const toHtmlLang = lang => (lang === 'zh' ? 'zh-Hans' : (Object.hasOwn(LANGUAGES, lang) ? lang : 'en'));
+
+export function getProviderLang(code, provider, role = 'source') {
+  const entry = Object.hasOwn(LANGUAGES, code) ? LANGUAGES[code] : null;
+  if (provider === 'deepl') {
+    if (role === 'target' && entry?.deeplTarget) return entry.deeplTarget;
+    return String(entry?.code || code || 'en').toUpperCase();
+  }
+  if (entry && Object.hasOwn(entry, provider) && entry[provider]) {
+    return entry[provider];
+  }
+  return entry?.code || code;
+}
 
 export const FONT_PRESETS = [
   { id: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', nameKey: 'font_sys' },
@@ -42,8 +61,8 @@ export const DEFAULT_CONFIG = {
   nativeLang: 'en',
   uiLang: 'en',
   theme: 'youtube',
-  ttsOrder: ['google', 'os'],
-  providerOrder: ['google', 'edge', 'deepl', 'mymemory'],
+  ttsOrder: [...TTS_ENGINE_IDS],
+  providerOrder: [...PROVIDER_IDS],
   fontSize: 22,
   fontFamily: '"Roboto", Arial, sans-serif',
   bgOpacity: 85,

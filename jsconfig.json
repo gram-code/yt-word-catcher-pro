@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src/**/*.js", "extension/src/**/*.js", "scripts/**/*.mjs", "tests/**/*.mjs"],
+  "exclude": ["dist", "node_modules", "yt-word-catcher-pro.user.js"]
+}

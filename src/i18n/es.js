@@ -75,6 +75,7 @@ export const LOCALE_ES = {
   vocab_title: 'Vocabulario guardado', tab_cards: 'Tarjetas', tab_list: 'Lista', tab_export: 'Exportar y copia',
   search_placeholder: 'Buscar palabra, traducción o contexto...',
   list_no_matches: 'No se encontraron coincidencias.',
+  list_show_more: 'Mostrar más',
   btn_dl_json: '💾 Copia (.json)', btn_import_json: '📥 Importar (.json)',
   import_ok: 'Importadas', import_skipped: 'omitidas', import_err: 'Archivo JSON de respaldo no válido.',
   vocab_empty: 'No hay palabras en este par de idiomas. Haz clic en una palabra y pulsa ⭐ para añadirla.',
@@ -85,6 +86,7 @@ export const LOCALE_ES = {
   anki_video_link: '▶ Momento del video',
 
   corrupt_toast: '⚠️ Se encontró una copia de respaldo del diccionario. Tus datos pueden estar corruptos. Exporta tus palabras ahora. Clave de respaldo: ',
+  storage_write_err: '⚠️ No se pudieron guardar los cambios (el almacenamiento del navegador puede estar lleno). Exporta una copia de seguridad.',
   toast_enabled: 'Subtítulos interactivos activados',
   toast_disabled: 'Subtítulos interactivos desactivados (subtítulos nativos de YouTube restaurados)',
 
