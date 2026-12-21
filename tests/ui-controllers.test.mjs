@@ -474,4 +474,92 @@ describe('UI modals & SubtitleSelectionController', () => {
       dom.restore();
     }
   });
+
+  it('supports flashcard TTS speak (button & S key), Word List search tab, ARIA modal attrs, and Alt+Shift+Y hotkey', () => {
+    const dom = createDomEnv();
+    const savedLoc = globalThis.location;
+    try {
+      globalThis.location = { pathname: '/watch', search: '?v=11111111111', origin: 'https://www.youtube.com' };
+      const spoken = [];
+      let wordsMap = {
+        'en-ru': [
+          { w: 'apple', tr: 'яблоко', read: '', ctx: 'red apple', url: '' },
+          { w: 'banana', tr: 'банан', read: '', ctx: 'yellow banana', url: '' },
+        ],
+      };
+
+      const modal = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => wordsMap,
+        onOpen: () => {},
+        onClose: () => {},
+        onOpenSettings: () => {},
+        onSpeak: (w, lang) => spoken.push({ w, lang }),
+        onImportBackup: () => ({ added: 0, skipped: 0, pairs: 0, valid: true }),
+        onDeleteWord: w => {
+          wordsMap['en-ru'] = wordsMap['en-ru'].filter(x => x.w !== w);
+          return wordsMap['en-ru'];
+        },
+        onClearPair: () => {},
+      });
+
+      assert.equal(modal.modal.getAttribute('role'), 'dialog');
+      assert.equal(modal.modal.getAttribute('aria-modal'), 'true');
+
+      // Pressing S on flashcards triggers TTS for the active card
+      dom.dispatchWindow('keydown', {
+        code: 'KeyS',
+        target: modal.modal,
+        composedPath: () => [modal.modal],
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(spoken.length, 1);
+      assert.equal(spoken[0].lang, 'en');
+
+      // Switch to Word List tab and filter by search query
+      const tabs = modal.modal.querySelectorAll('.ywc-tab');
+      assert.equal(tabs.length, 3);
+      tabs[1].onclick();
+      const searchInp = modal.modal.querySelectorAll('.ywc-search-input')[0];
+      assert.ok(searchInp);
+      assert.equal(modal.modal.querySelectorAll('.ywc-word-row').length, 2);
+      searchInp.value = 'банан';
+      searchInp.oninput();
+      assert.equal(modal.modal.querySelectorAll('.ywc-word-row').length, 1);
+
+      modal.close({ handoff: false, resumeVideo: false });
+
+      // Alt+Shift+Y toggles custom subtitles enabled state in YTWordCatcherApp
+      const store = new AppStore(new UserscriptStorageAdapter({ localStorage: null, windowObj: null }), { browserLang: 'en-US' });
+      const app = new YTWordCatcherApp(null, {
+        store,
+        httpClient: { request: () => Promise.reject(new Error('unexpected')) },
+        transManager: {
+          resolveOrder: cfg => cfg.providerOrder,
+          getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+          translate: async () => ({ main: 'x', dict: [], translitSrc: '', alts: [], providerName: 'Test' }),
+        },
+        ttsService: { stop() {}, clearCache() {}, speak() {} },
+      });
+      assert.equal(app.store.getConfig().enabled, true);
+      dom.dispatchDocument('keydown', {
+        altKey: true,
+        shiftKey: true,
+        ctrlKey: false,
+        metaKey: false,
+        code: 'KeyY',
+        target: document.body,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(app.store.getConfig().enabled, false);
+      app.destroy();
+    } finally {
+      if (savedLoc === undefined) delete globalThis.location;
+      else globalThis.location = savedLoc;
+      dom.restore();
+    }
+  });
 });

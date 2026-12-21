@@ -1,5 +1,5 @@
-import { STORAGE_KEYS } from '../../src/config/constants.js';
-import { isPlainObject, readTimestamp } from '../../src/domain/schema.js';
+import { DEEPL_STORED_SENTINEL, STORAGE_KEYS } from '../../src/config/constants.js';
+import { isPlainObject, isValidDeepLKey, readTimestamp } from '../../src/domain/schema.js';
 import { getExtensionApi, storageGet, storageSet } from './browser-api.js';
 
 function cloneJson(val) {
@@ -11,7 +11,7 @@ function cloneJson(val) {
   }
 }
 
-function parseMaybeJson(raw) {
+export function parseStoredValue(raw) {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === 'string') {
     try { return JSON.parse(raw); } catch { return null; }
@@ -19,22 +19,35 @@ function parseMaybeJson(raw) {
   return raw;
 }
 
+function maskConfigSecret(cfg, maskSecrets) {
+  if (!isPlainObject(cfg)) return null;
+  const out = cloneJson(cfg);
+  if (maskSecrets && isValidDeepLKey(out.deeplKey)) {
+    out.deeplKey = DEEPL_STORED_SENTINEL;
+  }
+  return out;
+}
+
 /**
  * WebExtension StorageAdapter backed strictly by `browser.storage.local`.
- * Hydrates an in-memory cache via `await init()` so AppStore keeps synchronous
- * hot reads, serializes async writes, and never exposes data to host localStorage.
+ * - Hydrates an in-memory cache via `await init()` for synchronous AppStore hot reads.
+ * - Serializes async writes and tracks all pending timestamps in Sets so rapid
+ *   consecutive writes never suffer out-of-order self-echo rollbacks.
+ * - When `maskSecrets` is true (default for content scripts), raw `deeplKey` is
+ *   never kept in content-script memory; background.js injects it from storage.local.
  */
 export class ExtensionStorageAdapter {
   constructor(env = {}) {
     this._api = env.api !== undefined ? env.api : getExtensionApi();
     this._now = env.now || (() => Date.now());
+    this._maskSecrets = env.maskSecrets !== false;
     this._cache = {
       config: null,
-      words: null,
+      words: {},
       wordsTs: 0,
     };
-    this._lastWrittenConfigTs = 0;
-    this._lastWrittenWordsTs = 0;
+    this._pendingConfigTs = new Set();
+    this._pendingWordsTs = new Set();
     this._writeQueue = Promise.resolve();
   }
 
@@ -46,22 +59,20 @@ export class ExtensionStorageAdapter {
         STORAGE_KEYS.WORDS,
         STORAGE_KEYS.WORDS_TS,
       ]);
-      const cfg = parseMaybeJson(data?.[STORAGE_KEYS.CONFIG]);
-      const words = parseMaybeJson(data?.[STORAGE_KEYS.WORDS]);
-      const wordsTs = readTimestamp(parseMaybeJson(data?.[STORAGE_KEYS.WORDS_TS]));
-      this._cache.config = isPlainObject(cfg) ? cloneJson(cfg) : null;
-      this._cache.words = isPlainObject(words) ? cloneJson(words) : null;
+      const cfg = parseStoredValue(data?.[STORAGE_KEYS.CONFIG]);
+      const words = parseStoredValue(data?.[STORAGE_KEYS.WORDS]);
+      const wordsTs = readTimestamp(parseStoredValue(data?.[STORAGE_KEYS.WORDS_TS]));
+      this._cache.config = isPlainObject(cfg) ? maskConfigSecret(cfg, this._maskSecrets) : null;
+      this._cache.words = isPlainObject(words) ? cloneJson(words) : {};
       this._cache.wordsTs = wordsTs;
     } catch {}
   }
 
-  _enqueueWrite(items) {
+  _enqueueTask(task) {
     if (!this._api?.storage?.local) return;
-    const payload = cloneJson(items);
-    if (!payload) return;
     this._writeQueue = this._writeQueue
       .catch(() => {})
-      .then(() => storageSet(this._api, payload))
+      .then(task)
       .catch(() => {});
   }
 
@@ -69,17 +80,12 @@ export class ExtensionStorageAdapter {
     return this._writeQueue;
   }
 
-  readConfigRecord() {
+  readConfig() {
     return {
       stored: isPlainObject(this._cache.config) ? cloneJson(this._cache.config) : null,
-      needsGmReset: false,
-      recoveredFromLs: false,
-      needsLsSeed: false,
+      needsPrimarySync: false,
+      needsMirrorSeed: false,
     };
-  }
-
-  readLegacyConfig() {
-    return null;
   }
 
   writeConfig(cleanCfg, { bumpTimestamp = true } = {}) {
@@ -91,42 +97,46 @@ export class ExtensionStorageAdapter {
       );
       out._updatedAt = Math.max(this._now(), prevTs + 1);
     }
-    this._cache.config = cloneJson(out);
-    this._lastWrittenConfigTs = readTimestamp(out._updatedAt);
-    this._enqueueWrite({ [STORAGE_KEYS.CONFIG]: out });
-    return out;
+
+    const ts = readTimestamp(out._updatedAt);
+    const keepExistingSecret = out.deeplKey === DEEPL_STORED_SENTINEL;
+    const maskedOut = maskConfigSecret(out, this._maskSecrets);
+
+    this._cache.config = cloneJson(maskedOut);
+    if (ts) this._pendingConfigTs.add(ts);
+
+    const persistObj = cloneJson(out);
+    this._enqueueTask(async () => {
+      if (keepExistingSecret) {
+        const existingData = await storageGet(this._api, [STORAGE_KEYS.CONFIG]).catch(() => ({}));
+        const existingCfg = parseStoredValue(existingData?.[STORAGE_KEYS.CONFIG]);
+        persistObj.deeplKey = isValidDeepLKey(existingCfg?.deeplKey) ? existingCfg.deeplKey : '';
+      }
+      await storageSet(this._api, { [STORAGE_KEYS.CONFIG]: persistObj });
+    });
+
+    return maskedOut;
   }
 
-  writeGmConfigOnly(cleanCfg) {
-    this.writeConfig(cleanCfg, { bumpTimestamp: false });
-  }
-
-  seedPublicConfigMirror() {
-    // Intentional no-op: extension storage is already isolated from the host page.
-  }
-
-  readWordsRecord() {
+  readWords() {
     return {
       map: isPlainObject(this._cache.words) ? cloneJson(this._cache.words) : {},
       corruptKey: null,
-      needsLegacyMigration: false,
     };
   }
 
-  readLegacyWords() {
-    return null;
-  }
-
-  writeWordsMap(map) {
+  writeWords(map) {
     const cleanMap = isPlainObject(map) ? cloneJson(map) : {};
     const ts = Math.max(this._now(), this._cache.wordsTs + 1);
     this._cache.words = cleanMap;
     this._cache.wordsTs = ts;
-    this._lastWrittenWordsTs = ts;
-    this._enqueueWrite({
-      [STORAGE_KEYS.WORDS]: cleanMap,
+    this._pendingWordsTs.add(ts);
+
+    const payload = {
+      [STORAGE_KEYS.WORDS]: cloneJson(cleanMap),
       [STORAGE_KEYS.WORDS_TS]: ts,
-    });
+    };
+    this._enqueueTask(() => storageSet(this._api, payload));
   }
 
   subscribe({ onExternalConfig, onExternalWords }) {
@@ -140,10 +150,16 @@ export class ExtensionStorageAdapter {
       if (!changes || typeof changes !== 'object') return;
 
       if (onExternalConfig && Object.hasOwn(changes, STORAGE_KEYS.CONFIG)) {
-        const nextRaw = parseMaybeJson(changes[STORAGE_KEYS.CONFIG].newValue);
-        const nextCfg = isPlainObject(nextRaw) ? cloneJson(nextRaw) : null;
+        const nextRaw = parseStoredValue(changes[STORAGE_KEYS.CONFIG].newValue);
+        const nextCfg = isPlainObject(nextRaw) ? maskConfigSecret(nextRaw, this._maskSecrets) : null;
         const nextTs = readTimestamp(nextCfg?._updatedAt);
-        if (!nextTs || nextTs !== this._lastWrittenConfigTs) {
+        const curTs = readTimestamp(this._cache.config?._updatedAt);
+
+        if (nextTs && this._pendingConfigTs.delete(nextTs)) {
+          // Self-echo from one of our own writes — ignore.
+        } else if (nextTs && curTs && nextTs < curTs) {
+          // Stale out-of-order write — ignore so cache never rolls back.
+        } else {
           this._cache.config = nextCfg;
           try { onExternalConfig(); } catch {}
         }
@@ -153,13 +169,17 @@ export class ExtensionStorageAdapter {
       const wordsTsChanged = Object.hasOwn(changes, STORAGE_KEYS.WORDS_TS);
       if (onExternalWords && (wordsChanged || wordsTsChanged)) {
         const nextTs = wordsTsChanged
-          ? readTimestamp(parseMaybeJson(changes[STORAGE_KEYS.WORDS_TS].newValue))
+          ? readTimestamp(parseStoredValue(changes[STORAGE_KEYS.WORDS_TS].newValue))
           : 0;
-        if (nextTs && nextTs === this._lastWrittenWordsTs) {
+
+        if (nextTs && this._pendingWordsTs.delete(nextTs)) {
+          return;
+        }
+        if (nextTs && this._cache.wordsTs && nextTs < this._cache.wordsTs) {
           return;
         }
         if (wordsChanged) {
-          const nextRaw = parseMaybeJson(changes[STORAGE_KEYS.WORDS].newValue);
+          const nextRaw = parseStoredValue(changes[STORAGE_KEYS.WORDS].newValue);
           this._cache.words = isPlainObject(nextRaw) ? cloneJson(nextRaw) : {};
         }
         if (wordsTsChanged) {

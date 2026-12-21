@@ -26,14 +26,19 @@ export class BaseModal {
     this.overlay = DOM.el('div', 'ywc-overlay');
     this.modal = DOM.el('div', 'ywc-modal');
     this.modal.tabIndex = -1;
+    this.modal.setAttribute('role', 'dialog');
+    this.modal.setAttribute('aria-modal', 'true');
+    this.modal.setAttribute('aria-labelledby', 'ywc-modal-title');
 
     const head = DOM.el('div', 'ywc-modal-title');
     this.titleEl = DOM.el('span', null, titleText);
+    this.titleEl.id = 'ywc-modal-title';
     head.append(this.titleEl);
 
     this.actionsWrap = DOM.el('div', 'ywc-modal-actions');
     this.btnX = DOM.el('button', 'ywc-btn', '❌');
     this.btnX.title = I18n.t('btn_close');
+    this.btnX.setAttribute('aria-label', I18n.t('btn_close'));
     this.actionsWrap.appendChild(this.btnX);
     head.appendChild(this.actionsWrap);
 
@@ -90,6 +95,25 @@ export class BaseModal {
       e.preventDefault();
       e.stopPropagation();
       this.close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusables = this.modal.querySelectorAll
+        ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+        : [];
+      if (focusables.length > 0) {
+        const active = this.shadow?.activeElement;
+        const idx = focusables.indexOf(active);
+        if (e.shiftKey) {
+          if (idx <= 0) {
+            e.preventDefault();
+            focusables[focusables.length - 1].focus();
+          }
+        } else if (idx === -1 || idx >= focusables.length - 1) {
+          e.preventDefault();
+          focusables[0].focus();
+        }
+      }
       return;
     }
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];

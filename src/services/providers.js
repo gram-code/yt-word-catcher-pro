@@ -1,5 +1,6 @@
+import { DEEPL_STORED_SENTINEL } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
-import { isValidDeepLKey } from '../domain/schema.js';
+import { isConfiguredDeepLKey, isValidDeepLKey } from '../domain/schema.js';
 import { HttpError } from './http-client.js';
 
 export class TranslationProvider {
@@ -13,7 +14,7 @@ export class TranslationProvider {
   }
 
   isAvailable(cfg) {
-    if (this.needKey && !isValidDeepLKey(cfg.deeplKey)) return false;
+    if (this.needKey && !isConfiguredDeepLKey(cfg.deeplKey)) return false;
     return Date.now() >= this.cooldownUntil;
   }
 
@@ -102,19 +103,25 @@ export class DeepLProvider extends TranslationProvider {
   }
 
   async translate(text, cfg, signal) {
-    const key = cfg.deeplKey.trim();
-    if (!isValidDeepLKey(key)) throw new Error(this.t('err_deepl_key'));
-    const isFreeKey = key.endsWith(':fx');
-    const apiUrl = isFreeKey ? 'https://api-free.deepl.com/v2/translate' : 'https://api.deepl.com/v2/translate';
+    const key = String(cfg.deeplKey || '').trim();
+    const useStoredKey = key === DEEPL_STORED_SENTINEL;
+    if (!useStoredKey && !isValidDeepLKey(key)) throw new Error(this.t('err_deepl_key'));
+    const isFreeKey = !useStoredKey && key.endsWith(':fx');
+    const apiUrl = (useStoredKey || isFreeKey)
+      ? 'https://api-free.deepl.com/v2/translate'
+      : 'https://api.deepl.com/v2/translate';
     let targetLang = cfg.nativeLang.toUpperCase();
     if (targetLang === 'EN') targetLang = 'EN-US';
     if (targetLang === 'PT') targetLang = 'PT-PT';
     if (targetLang === 'ZH') targetLang = 'ZH-HANS';
     const sourceLang = cfg.studyLang.toUpperCase();
+    const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+    if (!useStoredKey) headers.Authorization = `DeepL-Auth-Key ${key}`;
     const res = await this.http.request({
       method: 'POST',
       url: apiUrl,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `DeepL-Auth-Key ${key}` },
+      headers,
+      useStoredDeepLKey: useStoredKey,
       data: `text=${encodeURIComponent(text)}&source_lang=${encodeURIComponent(sourceLang)}&target_lang=${encodeURIComponent(targetLang)}`,
     }, signal);
     const data = JSON.parse(res.responseText);

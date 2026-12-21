@@ -1,6 +1,9 @@
 import { STORAGE_KEYS } from '../config/constants.js';
 import {
+  applyLegacyConfigFields,
+  convertLegacyV5Config,
   isPlainObject,
+  isValidWord,
   readTimestamp,
   stripConfigSecrets,
 } from '../domain/schema.js';
@@ -21,6 +24,7 @@ function hasWordEntries(map) {
 /**
  * Persistence adapter combining Tampermonkey/Violentmonkey GM_* storage with
  * a youtube.com localStorage resilience mirror (strictly excluding deeplKey).
+ * Encapsulates all userscript-specific legacy v5/v6 migrations and mirror sync.
  */
 export class UserscriptStorageAdapter {
   constructor(env = {}) {
@@ -108,7 +112,7 @@ export class UserscriptStorageAdapter {
     return ts <= this._now() + 86_400_000 ? ts : 0;
   }
 
-  readConfigRecord() {
+  readConfig() {
     const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
     const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
     const needsGmReset = corrupted || (gmRaw !== null && !gmStored);
@@ -116,36 +120,42 @@ export class UserscriptStorageAdapter {
     const lsRaw = this._lsGet(LS_STORAGE_KEYS.CONFIG);
     const lsStored = isPlainObject(lsRaw) ? lsRaw : null;
 
-    let stored = null;
+    let rawStored = null;
     let recoveredFromLs = false;
 
     if (gmStored && lsStored) {
       if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
         // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
         // Keep deeplKey exclusively from GM storage.
-        stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
+        rawStored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
         recoveredFromLs = true;
       } else {
-        stored = gmStored;
+        rawStored = gmStored;
       }
     } else if (gmStored) {
-      stored = gmStored;
+      rawStored = gmStored;
     } else if (lsStored) {
-      stored = { ...lsStored, deeplKey: '' };
+      rawStored = { ...lsStored, deeplKey: '' };
       recoveredFromLs = true;
+    }
+
+    let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
+    if (!stored) {
+      const rawLegacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
+      const legacy = convertLegacyV5Config(isPlainObject(rawLegacy) ? rawLegacy : null);
+      if (legacy) stored = legacy;
     }
 
     return {
       stored,
-      needsGmReset,
-      recoveredFromLs,
-      needsLsSeed: Boolean(gmStored && !lsStored),
+      needsPrimarySync: needsGmReset || recoveredFromLs,
+      needsMirrorSeed: Boolean(gmStored && !lsStored),
     };
   }
 
-  readLegacyConfig() {
-    const raw = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
-    return isPlainObject(raw) ? raw : null;
+  syncConfig(cleanCfg, { primary = false, mirror = false } = {}) {
+    if (primary) this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
+    if (mirror) this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
   }
 
   writeConfig(cleanCfg, { bumpTimestamp = true } = {}) {
@@ -163,15 +173,7 @@ export class UserscriptStorageAdapter {
     return out;
   }
 
-  writeGmConfigOnly(cleanCfg) {
-    this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
-  }
-
-  seedPublicConfigMirror(cleanCfg) {
-    this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
-  }
-
-  readWordsRecord() {
+  readWords(defaultPair) {
     const { value: gmRaw, corruptKey } = this._gmGetWithMeta(STORAGE_KEYS.WORDS, null, { backupCorrupt: true });
     const gmMap = isPlainObject(gmRaw) ? gmRaw : null;
     const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
@@ -184,15 +186,21 @@ export class UserscriptStorageAdapter {
       if (lsMap) {
         this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-        return { map: lsMap, corruptKey, needsLegacyMigration: false };
+        return { map: lsMap, corruptKey };
       }
-      return { map: null, corruptKey, needsLegacyMigration: true };
+      const migrated = {};
+      const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
+      if (Array.isArray(legacy) && legacy.length && defaultPair) {
+        migrated[defaultPair] = legacy.filter(x => isValidWord(x));
+      }
+      this.writeWords(migrated);
+      return { map: migrated, corruptKey };
     }
 
     if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
       this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
       if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-      return { map: lsMap, corruptKey, needsLegacyMigration: false };
+      return { map: lsMap, corruptKey };
     }
 
     if (!lsMap && hasWordEntries(gmMap)) {
@@ -200,15 +208,10 @@ export class UserscriptStorageAdapter {
       if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
     }
 
-    return { map: gmMap, corruptKey, needsLegacyMigration: false };
+    return { map: gmMap, corruptKey };
   }
 
-  readLegacyWords() {
-    const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
-    return Array.isArray(legacy) ? legacy : null;
-  }
-
-  writeWordsMap(map) {
+  writeWords(map) {
     const prevTs = Math.max(
       readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
       this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))

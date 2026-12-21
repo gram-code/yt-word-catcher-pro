@@ -1,9 +1,8 @@
-import { DEFAULT_CONFIG } from '../config/constants.js';
+import { DEFAULT_CONFIG, PAIR_RE } from '../config/constants.js';
 import { DOM } from '../utils/dom.js';
 import {
-  applyLegacyConfigFields,
-  convertLegacyV5Config,
   detectInitialLanguages,
+  isPlainObject,
   isValidWord,
   normalizeWordKey,
   normalizeWordText,
@@ -13,9 +12,10 @@ import {
 } from '../domain/schema.js';
 
 /**
- * In-memory cached state store backed by a pluggable StorageAdapter.
- * Avoids repeated JSON.parse on hot read paths (hasWord, getWords) while
- * still refreshing from persistence before writes to prevent cross-tab races.
+ * In-memory cached state store backed by a platform-agnostic StorageAdapter
+ * (`UserscriptStorageAdapter` or `ExtensionStorageAdapter`).
+ * Keeps hot read paths synchronous while delegating persistence and cross-tab
+ * sync to the injected adapter.
  */
 export class AppStore {
   constructor(adapter, { browserLang } = {}) {
@@ -70,13 +70,7 @@ export class AppStore {
   }
 
   reloadConfig() {
-    const { stored: rawStored, needsGmReset, recoveredFromLs, needsLsSeed } = this.adapter.readConfigRecord();
-    let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
-
-    if (!stored) {
-      const legacy = convertLegacyV5Config(this.adapter.readLegacyConfig());
-      if (legacy) stored = legacy;
-    }
+    const { stored, needsPrimarySync = false, needsMirrorSeed = false } = this.adapter.readConfig();
 
     const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
     if (!stored) {
@@ -84,11 +78,8 @@ export class AppStore {
     }
 
     const clean = sanitizeConfig(cfg);
-    if (needsGmReset || recoveredFromLs) {
-      this.adapter.writeGmConfigOnly(clean);
-    }
-    if (needsLsSeed) {
-      this.adapter.seedPublicConfigMirror(clean);
+    if ((needsPrimarySync || needsMirrorSeed) && typeof this.adapter.syncConfig === 'function') {
+      this.adapter.syncConfig(clean, { primary: needsPrimarySync, mirror: needsMirrorSeed });
     }
     this._config = clean;
     return clean;
@@ -108,28 +99,16 @@ export class AppStore {
   }
 
   reloadWords() {
-    const { map, corruptKey, needsLegacyMigration } = this.adapter.readWordsRecord();
+    const { map, corruptKey = null } = this.adapter.readWords(pairKey(this._config));
     if (corruptKey) this._corruptKey = corruptKey;
-
-    if (needsLegacyMigration) {
-      const migrated = {};
-      const legacy = this.adapter.readLegacyWords();
-      if (legacy && legacy.length) {
-        migrated[pairKey(this._config)] = legacy.filter(x => isValidWord(x));
-      }
-      this.adapter.writeWordsMap(migrated);
-      this._wordsMap = migrated;
-      return migrated;
-    }
-
-    this._wordsMap = map || {};
+    this._wordsMap = isPlainObject(map) ? map : {};
     return this._wordsMap;
   }
 
   _persistPairWords(list, pair) {
     const freshMap = { ...this.reloadWords() };
     freshMap[pair] = list;
-    this.adapter.writeWordsMap(freshMap);
+    this.adapter.writeWords(freshMap);
     this._wordsMap = freshMap;
     this._emitWords({ external: false });
   }
@@ -190,6 +169,62 @@ export class AppStore {
 
   clearWords(pair) {
     this._persistPairWords([], pair);
+  }
+
+  /**
+   * Imports a JSON vocabulary backup (enables backup restore and migration
+   * from Userscript to Browser Extension) by merging non-duplicate words per pair.
+   */
+  importWordsBackup(rawBackup) {
+    const source = isPlainObject(rawBackup)
+      ? (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup)
+      : null;
+    if (!source) return { added: 0, skipped: 0, pairs: 0, valid: false };
+
+    const freshMap = { ...this.reloadWords() };
+    let added = 0;
+    let skipped = 0;
+    let touchedPairs = 0;
+
+    for (const pair of Object.keys(source)) {
+      if (!PAIR_RE.test(pair) || !Array.isArray(source[pair])) continue;
+      const lang = studyLangFromPair(pair);
+      const existing = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+        ? freshMap[pair].filter(x => isValidWord(x))
+        : [];
+      const seen = new Set(existing.map(x => normalizeWordKey(x.w, lang)));
+      let pairAdded = 0;
+
+      for (const entry of source[pair]) {
+        if (!isValidWord(entry)) { skipped++; continue; }
+        const cleanWord = normalizeWordText(entry.w).slice(0, 500);
+        const key = normalizeWordKey(cleanWord, lang);
+        if (!key || seen.has(key)) { skipped++; continue; }
+        seen.add(key);
+        existing.push({
+          w: cleanWord,
+          tr: String(entry.tr || '').trim().slice(0, 500),
+          read: String(entry.read || '').trim().slice(0, 300),
+          ctx: String(entry.ctx || '').trim().slice(0, 500),
+          url: DOM.parseSafeVideoUrl(entry.url),
+          d: typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : DOM.today(),
+        });
+        added++;
+        pairAdded++;
+      }
+
+      if (pairAdded > 0) {
+        freshMap[pair] = existing;
+        touchedPairs++;
+      }
+    }
+
+    if (added > 0) {
+      this.adapter.writeWords(freshMap);
+      this._wordsMap = freshMap;
+      this._emitWords({ external: false });
+    }
+    return { added, skipped, pairs: touchedPairs, valid: true };
   }
 
   subscribeConfig(listener) {

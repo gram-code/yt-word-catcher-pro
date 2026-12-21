@@ -95,7 +95,22 @@ export class YTWordCatcherApp {
       if (!meta?.external) return;
       if (this.activeModal instanceof SettingsModal) return;
       this._applyConfig(nextCfg);
+      if (this.popup.isOpen() && this.currentWord) {
+        this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+      }
     });
+
+    this._hotkeyAc = new AbortController();
+    document.addEventListener('keydown', e => {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyY') return;
+      if (this.activeModal) return;
+      const t = e.target;
+      const tag = (t && t.tagName) ? t.tagName : '';
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setEnabled(!this.store.getConfig().enabled);
+    }, { signal: this._hotkeyAc.signal });
   }
 
   _applyConfig(cfg) {
@@ -226,6 +241,11 @@ export class YTWordCatcherApp {
       onOpen: lc.onOpen,
       onClose: lc.onClose,
       onOpenSettings: () => this.openSettingsModal(),
+      onSpeak: (word, studyLang) => {
+        const cfg = this.store.getConfig();
+        this.tts.speak(word, studyLang, cfg.ttsOrder);
+      },
+      onImportBackup: raw => this.store.importWordsBackup(raw),
       onDeleteWord: (word, pair) => this.store.deleteWord(word, pair),
       onClearPair: pair => {
         this.store.clearWords(pair);
@@ -349,6 +369,10 @@ export class YTWordCatcherApp {
     if (this.selectionController) {
       this.selectionController.destroy();
       this.selectionController = null;
+    }
+    if (this._hotkeyAc) {
+      this._hotkeyAc.abort();
+      this._hotkeyAc = null;
     }
     if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
     if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });

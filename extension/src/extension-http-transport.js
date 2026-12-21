@@ -32,6 +32,7 @@ export function createExtensionHttpTransport(api = getExtensionApi()) {
       data: opts.data,
       responseType: opts.responseType || 'text',
       timeout: opts.timeout || 5000,
+      useStoredDeepLKey: Boolean(opts.useStoredDeepLKey),
     };
 
     sendRuntimeMessage(api, payload)

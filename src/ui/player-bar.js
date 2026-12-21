@@ -19,7 +19,11 @@ export class YouTubePlayerBar {
     this.updateTitles();
   }
 
-  updateTitles() { this.btnVocab.title = I18n.t('ytp_vocab_title'); }
+  updateTitles() {
+    const label = I18n.t('ytp_vocab_title');
+    this.btnVocab.title = label;
+    this.btnVocab.setAttribute('aria-label', label);
+  }
 
   mount(playerContainer) {
     try {

@@ -51,17 +51,37 @@ export class TranslationPopup {
     this.trEl.onclick = async () => {
       if (!this.currentTranslationText || this.isCopying) return;
       this.isCopying = true;
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(this.currentTranslationText);
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(this.currentTranslationText);
+          copied = true;
+        }
+      } catch {}
+      if (!copied) {
+        try {
+          const tmp = DOM.el('textarea');
+          tmp.value = this.currentTranslationText;
+          tmp.setAttribute('readonly', '');
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          tmp.style.pointerEvents = 'none';
+          document.body.appendChild(tmp);
+          tmp.focus();
+          tmp.select();
+          copied = Boolean(document.execCommand && document.execCommand('copy'));
+          tmp.remove();
+        } catch {}
+      }
+      if (copied) {
         this.trEl.textContent = I18n.t('pop_copied');
         clearTimeout(this.copyTimeout);
         this.copyTimeout = setTimeout(() => {
           this.trEl.textContent = this.currentTranslationText;
           this.isCopying = false;
         }, 1000);
-      } catch (e) {
+      } else {
         this.isCopying = false;
-        console.warn('[YWC] Copy error:', e);
       }
     };
 
@@ -70,8 +90,11 @@ export class TranslationPopup {
 
   updateLocalization() {
     this.btnSpeak.title = I18n.t('btn_speak');
+    this.btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
     this.btnSave.title = I18n.t('btn_save');
+    this.btnSave.setAttribute('aria-label', I18n.t('btn_save'));
     this.btnClose.title = I18n.t('btn_close');
+    this.btnClose.setAttribute('aria-label', I18n.t('btn_close'));
     this.trEl.title = I18n.t('pop_copy_hint');
   }
 

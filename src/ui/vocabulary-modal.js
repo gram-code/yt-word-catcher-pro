@@ -5,6 +5,8 @@ import { AnkiExporter } from '../utils/anki-exporter.js';
 import { DOM } from '../utils/dom.js';
 import { BaseModal } from './base-modal.js';
 
+const MAX_IMPORT_JSON_BYTES = 5_000_000;
+
 export class VocabularyModal extends BaseModal {
   constructor(opts) {
     super(I18n.t('vocab_title'), {
@@ -21,23 +23,28 @@ export class VocabularyModal extends BaseModal {
     this.btnCopy = null;
     this.btnDl = null;
     this.btnDlAll = null;
+    this.btnDlJson = null;
     this.btnClear = null;
+    this._renderListItems = null;
+    this._activeTab = 'cards';
 
     this.wordsMap = opts.getWordsMap();
     this.pair = opts.initialPair;
     this.pairs = Object.keys(this.wordsMap)
-      .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].length)
+      .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x)))
       .sort();
     if (!this.pairs.includes(this.pair)) this.pairs.unshift(this.pair);
     this.loadPair(this.pair);
 
-    const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
-    btnHdrSettings.title = I18n.t('btn_settings');
-    btnHdrSettings.onclick = () => {
-      this.close({ handoff: true, resumeVideo: false });
-      this.opts.onOpenSettings();
-    };
-    this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
+    if (typeof this.opts.onOpenSettings === 'function') {
+      const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
+      btnHdrSettings.title = I18n.t('btn_settings');
+      btnHdrSettings.onclick = () => {
+        this.close({ handoff: true, resumeVideo: false });
+        this.opts.onOpenSettings();
+      };
+      this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
+    }
 
     this.render();
   }
@@ -81,6 +88,7 @@ export class VocabularyModal extends BaseModal {
     });
     this.pairs.forEach(p => this.updatePairPill(p));
     this.loadPair(this.pair);
+    if (this._renderListItems) this._renderListItems();
     this.refreshExportContent();
   }
 
@@ -103,15 +111,16 @@ export class VocabularyModal extends BaseModal {
     }
     const isEmpty = this.list.length === 0;
     const hasAnyWords = Object.keys(this.wordsMap).some(
-      k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].length > 0
+      k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x))
     );
     if (this.btnCopy) this.btnCopy.disabled = isEmpty;
     if (this.btnDl) this.btnDl.disabled = isEmpty;
     if (this.btnDlAll) this.btnDlAll.disabled = !hasAnyWords;
+    if (this.btnDlJson) this.btnDlJson.disabled = !hasAnyWords;
     if (this.btnClear) this.btnClear.disabled = isEmpty;
   }
 
-  switchPair(pair) {
+  switchPair(pair, keepTab = false) {
     if (this.cardKeyHandler) {
       window.removeEventListener('keydown', this.cardKeyHandler, true);
       this.cardKeyHandler = null;
@@ -120,6 +129,7 @@ export class VocabularyModal extends BaseModal {
     this.clearConfirmTimer = null;
     clearTimeout(this.copyBtnTimer);
     this.copyBtnTimer = null;
+    if (!keepTab) this._activeTab = 'cards';
     if (this.contentWrap) this.contentWrap.remove();
     this.wordsMap = this.opts.getWordsMap();
     this.loadPair(pair);
@@ -137,27 +147,41 @@ export class VocabularyModal extends BaseModal {
   renderBody() {
     this.contentWrap = DOM.el('div');
     const tabs = DOM.el('div', 'ywc-tabs');
-    const tabFcBtn = DOM.el('button', 'ywc-tab active', I18n.t('tab_cards'));
-    const tabExBtn = DOM.el('button', 'ywc-tab', I18n.t('tab_export'));
-    tabs.append(tabFcBtn, tabExBtn);
-    const fcContent = this.createFlashcardTab();
-    const exContent = this.createExportTab();
-    tabFcBtn.onclick = () => {
-      tabExBtn.classList.remove('active'); tabFcBtn.classList.add('active');
-      exContent.classList.remove('active'); fcContent.classList.add('active');
-      if (this.cardKeyHandler) window.addEventListener('keydown', this.cardKeyHandler, true);
+    const tabBtns = {
+      cards: DOM.el('button', 'ywc-tab', I18n.t('tab_cards')),
+      list: DOM.el('button', 'ywc-tab', I18n.t('tab_list')),
+      export: DOM.el('button', 'ywc-tab', I18n.t('tab_export')),
     };
-    tabExBtn.onclick = () => {
-      tabFcBtn.classList.remove('active'); tabExBtn.classList.add('active');
-      fcContent.classList.remove('active'); exContent.classList.add('active');
-      if (this.cardKeyHandler) window.removeEventListener('keydown', this.cardKeyHandler, true);
+    tabs.append(tabBtns.cards, tabBtns.list, tabBtns.export);
+
+    const panels = {
+      cards: this.createFlashcardTab(),
+      list: this.createListTab(),
+      export: this.createExportTab(),
     };
-    this.contentWrap.append(tabs, fcContent, exContent);
+
+    const activateTab = name => {
+      this._activeTab = name;
+      Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
+      Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
+      if (this.cardKeyHandler) {
+        if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
+        else window.removeEventListener('keydown', this.cardKeyHandler, true);
+      }
+      if (name === 'list' && this._renderListItems) this._renderListItems();
+    };
+
+    tabBtns.cards.onclick = () => activateTab('cards');
+    tabBtns.list.onclick = () => activateTab('list');
+    tabBtns.export.onclick = () => activateTab('export');
+
+    activateTab(this._activeTab || 'cards');
+    this.contentWrap.append(tabs, panels.cards, panels.list, panels.export);
     this.modal.appendChild(this.contentWrap);
   }
 
   createFlashcardTab() {
-    const fcContent = DOM.el('div', 'ywc-tab-content active');
+    const fcContent = DOM.el('div', 'ywc-tab-content');
     if (this.list.length === 0) {
       fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
       return fcContent;
@@ -214,12 +238,19 @@ export class VocabularyModal extends BaseModal {
     const flipCard = () => { isFlipped = !isFlipped; renderCard(); };
     const nextCard = () => { idx = (idx + 1) % shuffled.length; isFlipped = false; renderCard(); };
     const prevCard = () => { idx = (idx - 1 + shuffled.length) % shuffled.length; isFlipped = false; renderCard(); };
+    const speakCurrentCard = () => {
+      const item = shuffled[idx];
+      if (item && typeof this.opts.onSpeak === 'function') {
+        this.opts.onSpeak(item.w, pairStudy);
+      }
+    };
     const deleteCurrentCard = () => {
       const item = shuffled[idx];
       if (!item) return;
       this.list = this.opts.onDeleteWord(item.w, this.pair);
       this.wordsMap = this.opts.getWordsMap();
       this.updatePairPill(this.pair);
+      if (this._renderListItems) this._renderListItems();
       this.refreshExportContent();
       shuffled.splice(idx, 1);
       if (shuffled.length === 0) {
@@ -243,10 +274,21 @@ export class VocabularyModal extends BaseModal {
     const btnPrev = DOM.el('button', 'ywc-btn', I18n.t('btn_prev')); btnPrev.onclick = prevCard;
     const btnFlip = DOM.el('button', 'ywc-btn', I18n.t('btn_flip')); btnFlip.onclick = flipCard;
     const btnNext = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_next')); btnNext.onclick = nextCard;
+    navBar.append(btnPrev, btnFlip, btnNext);
+
+    if (typeof this.opts.onSpeak === 'function') {
+      const btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+      btnSpeak.title = I18n.t('btn_speak');
+      btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
+      btnSpeak.onclick = speakCurrentCard;
+      navBar.appendChild(btnSpeak);
+    }
+
     const btnDel = DOM.el('button', 'ywc-btn ywc-btn-danger-ghost', '🗑');
     btnDel.title = I18n.t('btn_delete_word');
+    btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
     btnDel.onclick = deleteCurrentCard;
-    navBar.append(btnPrev, btnFlip, btnNext, btnDel);
+    navBar.appendChild(btnDel);
 
     const subHint = DOM.el('div', 'ywc-card-subhint', I18n.t('card_subhint'));
     const warn = DOM.el('div', 'ywc-backup-warn', I18n.t('backup_warning'));
@@ -255,7 +297,6 @@ export class VocabularyModal extends BaseModal {
     this.cardKeyHandler = e => {
       if (!fcContent.classList.contains('active')) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      // Resolve the real focused element inside our closed shadow tree.
       const t = path.includes(this.host) ? (this.shadow.activeElement || e.target) : e.target;
       const tag = (t && t.tagName) ? t.tagName : '';
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
@@ -263,9 +304,111 @@ export class VocabularyModal extends BaseModal {
       if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); flipCard(); }
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); e.stopPropagation(); nextCard(); }
       else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); e.stopPropagation(); prevCard(); }
+      else if (e.code === 'KeyS') { e.preventDefault(); e.stopPropagation(); speakCurrentCard(); }
     };
-    window.addEventListener('keydown', this.cardKeyHandler, true);
     return fcContent;
+  }
+
+  createListTab() {
+    const listContent = DOM.el('div', 'ywc-tab-content');
+    const searchInp = DOM.el('input', 'ywc-input ywc-search-input');
+    searchInp.type = 'search';
+    searchInp.placeholder = I18n.t('search_placeholder');
+    searchInp.setAttribute('aria-label', I18n.t('search_placeholder'));
+
+    const rowsWrap = DOM.el('div', 'ywc-word-list');
+    const [pairStudy, pairNative] = String(this.pair).split('-');
+
+    const renderRows = () => {
+      rowsWrap.textContent = '';
+      if (!this.list.length) {
+        rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
+        return;
+      }
+      const q = String(searchInp.value || '').trim().toLowerCase();
+      const filtered = q
+        ? this.list.filter(item => (
+          String(item.w || '').toLowerCase().includes(q)
+          || String(item.tr || '').toLowerCase().includes(q)
+          || String(item.read || '').toLowerCase().includes(q)
+          || String(item.ctx || '').toLowerCase().includes(q)
+        ))
+        : this.list;
+
+      if (!filtered.length) {
+        rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('list_no_matches')));
+        return;
+      }
+
+      // Show newest words first for quick review.
+      [...filtered].reverse().forEach(item => {
+        const row = DOM.el('div', 'ywc-word-row');
+        const main = DOM.el('div', 'ywc-word-row-main');
+
+        const headLine = DOM.el('div', 'ywc-word-row-head');
+        const wSpan = DOM.el('span', 'ywc-word-row-w', item.w);
+        wSpan.lang = toHtmlLang(pairStudy);
+        headLine.appendChild(wSpan);
+        if (item.read) {
+          headLine.appendChild(DOM.el('span', 'ywc-word-row-read', `[${item.read}]`));
+        }
+        main.appendChild(headLine);
+
+        if (item.tr) {
+          const trEl = DOM.el('div', 'ywc-word-row-tr', item.tr);
+          trEl.lang = toHtmlLang(pairNative);
+          main.appendChild(trEl);
+        }
+
+        if (item.ctx) {
+          const ctxEl = DOM.el('div', 'ywc-word-row-ctx');
+          ctxEl.lang = toHtmlLang(pairStudy);
+          DOM.safeHighlight(ctxEl, item.ctx, item.w, pairStudy);
+          main.appendChild(ctxEl);
+        }
+
+        const actions = DOM.el('div', 'ywc-word-row-actions');
+        const safeUrl = DOM.parseSafeVideoUrl(item.url);
+        if (safeUrl) {
+          const link = DOM.el('a', 'ywc-mini ywc-link', '▶');
+          link.href = safeUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.title = I18n.t('watch_moment');
+          link.setAttribute('aria-label', I18n.t('watch_moment'));
+          actions.appendChild(link);
+        }
+
+        if (typeof this.opts.onSpeak === 'function') {
+          const btnSpeak = DOM.el('button', 'ywc-mini', '🔊');
+          btnSpeak.title = I18n.t('btn_speak');
+          btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
+          btnSpeak.onclick = () => this.opts.onSpeak(item.w, pairStudy);
+          actions.appendChild(btnSpeak);
+        }
+
+        const btnDel = DOM.el('button', 'ywc-mini ywc-btn-danger-ghost', '🗑');
+        btnDel.title = I18n.t('btn_delete_word');
+        btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
+        btnDel.onclick = () => {
+          this.list = this.opts.onDeleteWord(item.w, this.pair);
+          this.wordsMap = this.opts.getWordsMap();
+          this.updatePairPill(this.pair);
+          this.refreshExportContent();
+          renderRows();
+        };
+        actions.appendChild(btnDel);
+
+        row.append(main, actions);
+        rowsWrap.appendChild(row);
+      });
+    };
+
+    searchInp.oninput = renderRows;
+    this._renderListItems = renderRows;
+    renderRows();
+    listContent.append(searchInp, rowsWrap);
+    return listContent;
   }
 
   downloadBlob(blob, filename) {
@@ -279,7 +422,7 @@ export class VocabularyModal extends BaseModal {
   createExportTab() {
     const exContent = DOM.el('div', 'ywc-tab-content');
     const ta = DOM.el('textarea', 'ywc-input');
-    ta.style.height = '22vh';
+    ta.style.height = '20vh';
     ta.style.fontFamily = 'monospace';
     ta.style.fontSize = '12px';
     ta.readOnly = true;
@@ -324,6 +467,58 @@ export class VocabularyModal extends BaseModal {
       this.downloadBlob(blob, `youtube-words-backup-${DOM.today()}.zip`);
     };
 
+    const btnDlJson = DOM.el('button', 'ywc-btn', I18n.t('btn_dl_json'));
+    this.btnDlJson = btnDlJson;
+    btnDlJson.onclick = () => {
+      const payload = {
+        format: 'yt-word-catcher-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        words: this.opts.getWordsMap(),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+      this.downloadBlob(blob, `youtube-words-backup-${DOM.today()}.json`);
+    };
+
+    const importStatus = DOM.el('div', 'ywc-import-status');
+    let btnImportJson = null;
+    if (typeof this.opts.onImportBackup === 'function') {
+      const fileInp = DOM.el('input');
+      fileInp.type = 'file';
+      fileInp.accept = '.json,application/json';
+      fileInp.style.display = 'none';
+      fileInp.onchange = async () => {
+        const file = fileInp.files && fileInp.files[0];
+        fileInp.value = '';
+        if (!file) return;
+        if (file.size > MAX_IMPORT_JSON_BYTES) {
+          importStatus.textContent = I18n.t('import_err');
+          importStatus.className = 'ywc-import-status ywc-import-err';
+          return;
+        }
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const res = this.opts.onImportBackup(parsed);
+          if (!res || !res.valid) {
+            importStatus.textContent = I18n.t('import_err');
+            importStatus.className = 'ywc-import-status ywc-import-err';
+            return;
+          }
+          this.syncExternalWords(this.opts.getWordsMap());
+          importStatus.textContent = `${I18n.t('import_ok')}: +${res.added} (${res.skipped} ${I18n.t('import_skipped')})`;
+          importStatus.className = 'ywc-import-status ywc-import-ok';
+        } catch {
+          importStatus.textContent = I18n.t('import_err');
+          importStatus.className = 'ywc-import-status ywc-import-err';
+        }
+      };
+
+      btnImportJson = DOM.el('button', 'ywc-btn', I18n.t('btn_import_json'));
+      btnImportJson.onclick = () => fileInp.click();
+      exContent.appendChild(fileInp);
+    }
+
     const btnClear = DOM.el('button', 'ywc-btn', I18n.t('btn_clear_vocab'));
     this.btnClear = btnClear;
     let clearArmed = false;
@@ -349,12 +544,14 @@ export class VocabularyModal extends BaseModal {
       this.wordsMap = this.opts.getWordsMap();
       this.list = [];
       this.updatePairPill(this.pair);
-      this.switchPair(this.pair);
+      this.switchPair(this.pair, true);
     };
 
     this.refreshExportContent();
-    exBar.append(btnCopy, btnDl, btnDlAll, btnClear);
-    exContent.append(ta, exBar);
+    exBar.append(btnCopy, btnDl, btnDlAll, btnDlJson);
+    if (btnImportJson) exBar.appendChild(btnImportJson);
+    exBar.appendChild(btnClear);
+    exContent.append(ta, exBar, importStatus);
     return exContent;
   }
 

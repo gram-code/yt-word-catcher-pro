@@ -19,7 +19,7 @@
     "build:safari:xcode": "node scripts/build-safari-xcode.mjs",
     "pack:extensions": "node scripts/build-extensions.mjs --pack",
     "test": "node --test tests/*.test.mjs",
-    "check": "npm run build && node --check yt-word-catcher-pro.user.js && node --check dist/chrome/content.js && node --check dist/chrome/background.js && node --check dist/chrome/popup.js && node --check dist/firefox/content.js && node --check dist/safari/content.js && npm test"
+    "check": "npm run build && node --check yt-word-catcher-pro.user.js && node --check dist/chrome/content.js && node --check dist/chrome/background.js && node --check dist/chrome/popup.js && node --check dist/chrome/options.js && node --check dist/firefox/content.js && node --check dist/safari/content.js && npm test"
   },
   "engines": {
     "node": ">=20"

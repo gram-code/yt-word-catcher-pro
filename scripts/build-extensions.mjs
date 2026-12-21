@@ -94,16 +94,23 @@ async function main() {
     rootDir: ROOT,
     banner: `// YT Word Catcher Pro v${pkg.version} — Extension Toolbar Popup`,
   });
+  const optionsBundle = bundleEntry({
+    entryPath: path.join(EXT_DIR, 'src', 'options.js'),
+    rootDir: ROOT,
+    banner: `// YT Word Catcher Pro v${pkg.version} — Extension Options & Vocabulary Page`,
+  });
 
   for (const target of targets) {
     const outDir = path.join(DIST_DIR, target);
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
 
-    // Copy shared static assets (popup.html, popup.css, rules-tts.json, PNG icons)
+    // Copy shared static assets (popup/options HTML & CSS, rules-tts.json, _locales, PNG icons)
     fs.copyFileSync(path.join(SHARED_DIR, 'popup.html'), path.join(outDir, 'popup.html'));
     fs.copyFileSync(path.join(SHARED_DIR, 'popup.css'), path.join(outDir, 'popup.css'));
+    fs.copyFileSync(path.join(SHARED_DIR, 'options.html'), path.join(outDir, 'options.html'));
     fs.copyFileSync(path.join(SHARED_DIR, 'rules-tts.json'), path.join(outDir, 'rules-tts.json'));
+    copyDirRecursive(path.join(SHARED_DIR, '_locales'), path.join(outDir, '_locales'));
     const iconsDst = path.join(outDir, 'icons');
     fs.mkdirSync(iconsDst, { recursive: true });
     for (const file of fs.readdirSync(path.join(SHARED_DIR, 'icons'))) {
@@ -116,6 +123,7 @@ async function main() {
     fs.writeFileSync(path.join(outDir, 'content.js'), contentBundle.code, 'utf8');
     fs.writeFileSync(path.join(outDir, 'background.js'), backgroundBundle.code, 'utf8');
     fs.writeFileSync(path.join(outDir, 'popup.js'), popupBundle.code, 'utf8');
+    fs.writeFileSync(path.join(outDir, 'options.js'), optionsBundle.code, 'utf8');
 
     // Sync manifest version with package.json
     const manifestPath = path.join(TARGETS_DIR, target, 'manifest.json');
@@ -124,7 +132,7 @@ async function main() {
     fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
     console.log(
-      `Built dist/${target} (content: ${contentBundle.moduleCount} mods, bg: ${backgroundBundle.moduleCount} mods, popup: ${popupBundle.moduleCount} mods)`
+      `Built dist/${target} (content: ${contentBundle.moduleCount} mods, bg: ${backgroundBundle.moduleCount} mods, popup: ${popupBundle.moduleCount} mods, options: ${optionsBundle.moduleCount} mods)`
     );
 
     if (pack) {

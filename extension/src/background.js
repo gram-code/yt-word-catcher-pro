@@ -1,7 +1,9 @@
-import { ALLOWED_API_HOSTS } from '../../src/config/constants.js';
-import { getExtensionApi } from './browser-api.js';
+import { ALLOWED_API_HOSTS, STORAGE_KEYS } from '../../src/config/constants.js';
+import { isValidDeepLKey } from '../../src/domain/schema.js';
+import { getExtensionApi, storageGet } from './browser-api.js';
 
 const ALLOWED_HOST_SET = new Set(ALLOWED_API_HOSTS);
+const DEEPL_HOSTS = new Set(['api-free.deepl.com', 'api.deepl.com']);
 const AUTH_ALLOWED_HOSTS = new Set([
   'api-edge.cognitive.microsofttranslator.com',
   'api-free.deepl.com',
@@ -52,25 +54,61 @@ export function validateProxyRequest(msg) {
 
   const timeoutMs = Math.min(15000, Math.max(1000, Number(msg.timeout) || 5000));
   const responseType = msg.responseType === 'arraybuffer' ? 'arraybuffer' : 'text';
+  const useStoredDeepLKey = Boolean(msg.useStoredDeepLKey) && DEEPL_HOSTS.has(host);
 
   return {
     ok: true,
     method,
+    host,
     url: parsed.href,
     headers: cleanHeaders,
     body: method === 'POST' && msg.data !== undefined ? String(msg.data) : undefined,
     timeoutMs,
     responseType,
+    useStoredDeepLKey,
   };
 }
 
-export function createBackgroundController({ fetchImpl = globalThis.fetch, runtimeId = '' } = {}) {
+async function defaultReadStoredDeepLKey(api) {
+  if (!api?.storage?.local) return '';
+  try {
+    const data = await storageGet(api, [STORAGE_KEYS.CONFIG]);
+    let raw = data?.[STORAGE_KEYS.CONFIG];
+    if (typeof raw === 'string') {
+      try { raw = JSON.parse(raw); } catch { raw = null; }
+    }
+    const key = typeof raw?.deeplKey === 'string' ? raw.deeplKey.trim() : '';
+    return isValidDeepLKey(key) ? key : '';
+  } catch {
+    return '';
+  }
+}
+
+export function createBackgroundController({
+  fetchImpl = globalThis.fetch,
+  runtimeId = '',
+  readStoredDeepLKey = null,
+} = {}) {
   const inFlight = new Map();
 
   async function executeHttp(msg) {
     const checked = validateProxyRequest(msg);
     if (!checked.ok) {
       return { ok: false, errorCode: 'network', errorMessage: checked.error };
+    }
+
+    let targetUrl = checked.url;
+    const headers = { ...checked.headers };
+
+    if (checked.useStoredDeepLKey) {
+      const storedKey = readStoredDeepLKey ? await readStoredDeepLKey() : '';
+      if (!isValidDeepLKey(storedKey)) {
+        return { ok: false, status: 403, responseText: 'Missing DeepL API key' };
+      }
+      targetUrl = storedKey.endsWith(':fx')
+        ? 'https://api-free.deepl.com/v2/translate'
+        : 'https://api.deepl.com/v2/translate';
+      headers.Authorization = `DeepL-Auth-Key ${storedKey}`;
     }
 
     const reqId = typeof msg.requestId === 'string' ? msg.requestId : '';
@@ -84,9 +122,9 @@ export function createBackgroundController({ fetchImpl = globalThis.fetch, runti
     if (reqId) inFlight.set(reqId, ac);
 
     try {
-      const res = await fetchImpl(checked.url, {
+      const res = await fetchImpl(targetUrl, {
         method: checked.method,
-        headers: checked.headers,
+        headers,
         body: checked.body,
         credentials: 'omit',
         cache: 'no-store',
@@ -156,11 +194,12 @@ if (extApi?.runtime?.onMessage?.addListener) {
   const controller = createBackgroundController({
     fetchImpl: globalThis.fetch.bind(globalThis),
     runtimeId: extApi.runtime.id || '',
+    readStoredDeepLKey: () => defaultReadStoredDeepLKey(extApi),
   });
 
   extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const promise = controller.handleMessage(msg, sender);
-    if (!promise) return false;
+    if (!promise) return;
     promise
       .then(res => { try { sendResponse(res); } catch {} })
       .catch(() => { try { sendResponse({ ok: false, errorCode: 'network' }); } catch {} });

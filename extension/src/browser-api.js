@@ -1,7 +1,8 @@
 /**
  * Minimal cross-browser WebExtension API bridge for Chrome MV3, Firefox MV3,
- * and Safari Web Extensions (supports both Promise-based `browser.*` and
- * callback-based `chrome.*`).
+ * and Safari Web Extensions. Uses native Promise APIs directly under `browser.*`
+ * (avoiding invalid callback argument TypeErrors in Firefox/Safari) and
+ * supports both Promise and callback forms under `chrome.*`.
  */
 export function getExtensionApi() {
   if (typeof globalThis.browser !== 'undefined' && globalThis.browser?.runtime) {
@@ -13,7 +14,26 @@ export function getExtensionApi() {
   return null;
 }
 
+function isNativePromiseNamespace(api) {
+  return Boolean(api && typeof globalThis.browser !== 'undefined' && api === globalThis.browser);
+}
+
 function callApi(api, target, method, args) {
+  const fn = target && target[method];
+  if (typeof fn !== 'function') {
+    return Promise.reject(new Error(`Missing extension API method: ${method}`));
+  }
+
+  // Firefox & Safari `browser.*` APIs natively return Promises and reject extra callback arguments.
+  if (isNativePromiseNamespace(api)) {
+    try {
+      return Promise.resolve(fn.apply(target, args));
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err || 'Extension API error')));
+    }
+  }
+
+  // Chrome MV3 supports Promises natively (Chrome 99+) and callback-style APIs on older/mocked environments.
   return new Promise((resolve, reject) => {
     let settled = false;
     const finishOk = val => {
@@ -28,12 +48,6 @@ function callApi(api, target, method, args) {
     };
 
     try {
-      const fn = target && target[method];
-      if (typeof fn !== 'function') {
-        finishErr(`Missing extension API method: ${method}`);
-        return;
-      }
-      // Prefer Promise return (Firefox, Safari, modern Chrome MV3) with callback fallback.
       const maybePromise = fn.call(target, ...args, res => {
         const lastErr = api?.runtime?.lastError;
         if (lastErr) finishErr(lastErr.message || lastErr);
@@ -43,14 +57,8 @@ function callApi(api, target, method, args) {
         maybePromise.then(finishOk, finishErr);
       }
     } catch (err) {
-      // Some strict `browser.*` polyfills reject extra callback arguments; retry Promise-only.
       try {
-        const p = target[method](...args);
-        if (p && typeof p.then === 'function') {
-          p.then(finishOk, finishErr);
-        } else {
-          finishOk(p);
-        }
+        Promise.resolve(fn.apply(target, args)).then(finishOk, finishErr);
       } catch (err2) {
         finishErr(err2 || err);
       }
@@ -76,4 +84,22 @@ export function queryActiveTab(api) {
 
 export function sendTabMessage(api, tabId, message) {
   return callApi(api, api?.tabs, 'sendMessage', [tabId, message]);
+}
+
+export function reloadTab(api, tabId) {
+  return callApi(api, api?.tabs, 'reload', [tabId]);
+}
+
+export function openOptionsPage(api) {
+  return callApi(api, api?.runtime, 'openOptionsPage', []);
+}
+
+export function permissionsContains(api, permissions) {
+  if (!api?.permissions?.contains) return Promise.resolve(true);
+  return callApi(api, api.permissions, 'contains', [permissions]);
+}
+
+export function permissionsRequest(api, permissions) {
+  if (!api?.permissions?.request) return Promise.resolve(true);
+  return callApi(api, api.permissions, 'request', [permissions]);
 }

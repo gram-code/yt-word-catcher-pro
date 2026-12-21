@@ -97,6 +97,7 @@
 
   const PAIR_RE = /^[a-z]{2,3}-[a-z]{2,3}$/;
   const DEEPL_KEY_RE = /^[A-Za-z0-9\-:]+$/;
+  const DEEPL_STORED_SENTINEL = '__YWC_STORED_DEEPL_KEY__';
 
   const STORAGE_KEYS = {
     WORDS: 'ywc_words_v7',
@@ -249,7 +250,9 @@
     deepl_key_label: 'DeepL API Key (Free or Pro)',
     deepl_hint_prefix: 'Free API keys end with ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro subscriptions are detected automatically.',
-    deepl_privacy_note: 'Stored locally in your userscript manager storage and sent only to the DeepL API.',
+    deepl_privacy_note: 'Stored locally in your browser/manager storage and sent only to the DeepL API.',
+    deepl_saved_placeholder: 'Saved securely — paste new key to replace',
+    btn_clear_key: 'Clear saved key',
     deepl_link: 'Get a free DeepL API key ➔',
     key_connected: 'Connected ✓', key_needed: 'Key required',
 
@@ -277,12 +280,16 @@
     font_sys: 'System UI (Modern Sans)', font_roboto: 'YouTube Display (Roboto)',
     font_serif: 'Editorial (Georgia)', font_mono: 'Developer (Monospace)',
 
-    vocab_title: 'Saved Vocabulary', tab_cards: 'Flashcards', tab_export: 'Anki Export',
+    vocab_title: 'Saved Vocabulary', tab_cards: 'Flashcards', tab_list: 'Word List', tab_export: 'Export & Backup',
+    search_placeholder: 'Search word, translation, or context...',
+    list_no_matches: 'No matching words found.',
+    btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
+    import_ok: 'Imported', import_skipped: 'skipped', import_err: 'Invalid backup JSON file.',
     vocab_empty: 'Your vocabulary is empty. Click on any subtitle word and press ⭐ to save it.',
     pair_select_title: 'Current language pair',
     card_trans_shown: '(translation revealed)', card_check_hint: '(click to reveal translation)',
     watch_moment: '▶ Replay Video Context ↗',
-    card_subhint: 'Keyboard Shortcuts: Space = Flip card, ← / → = Browse cards',
+    card_subhint: 'Shortcuts: Space = Flip, S = Pronounce, ← / → = Browse (Alt+Shift+Y toggles subtitles)',
     backup_warning: '⚠️ Browser storage is temporary. Export your words to Anki periodically to prevent data loss.',
     anki_video_link: '▶ Video timestamp',
 
@@ -342,7 +349,9 @@
     deepl_key_label: 'Ключ DeepL API (Free или Pro)',
     deepl_hint_prefix: 'Бесплатные ключи оканчиваются на ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro-тариф определяется автоматически.',
-    deepl_privacy_note: 'Ключ хранится локально в хранилище менеджера скриптов и отправляется только в DeepL API.',
+    deepl_privacy_note: 'Ключ хранится локально в хранилище браузера/менеджера и отправляется только в DeepL API.',
+    deepl_saved_placeholder: 'Сохранён безопасно — вставьте новый ключ для замены',
+    btn_clear_key: 'Удалить сохранённый ключ',
     deepl_link: 'Получить бесплатный ключ DeepL API ➔',
     key_connected: 'Подключён ✓', key_needed: 'Нужен ключ',
 
@@ -371,12 +380,16 @@
     font_serif: 'Книжный с засечками (Georgia)', font_mono: 'Моноширинный (Code)',
 
     vocab_title: 'Сохранённые слова',
-    tab_cards: 'Карточки слов', tab_export: 'Экспорт в Anki',
+    tab_cards: 'Карточки', tab_list: 'Список слов', tab_export: 'Экспорт и бэкап',
+    search_placeholder: 'Поиск слова, перевода или контекста...',
+    list_no_matches: 'Совпадений не найдено.',
+    btn_dl_json: '💾 Бэкап (.json)', btn_import_json: '📥 Импорт (.json)',
+    import_ok: 'Импортировано', import_skipped: 'пропущено', import_err: 'Некорректный JSON-файл бэкапа.',
     vocab_empty: 'В этой языковой паре пока нет слов. Нажмите на слово в субтитрах и выберите ⭐, чтобы добавить его.',
     pair_select_title: 'Выбор языковой пары',
     card_trans_shown: '(показан перевод)', card_check_hint: '(кликните для проверки)',
     watch_moment: '▶ Смотреть фрагмент в видео ↗',
-    card_subhint: 'Горячие клавиши: Пробел — перевернуть, ← / → — листать карточки',
+    card_subhint: 'Клавиши: Пробел — перевернуть, S — озвучить, ← / → — листать (Alt+Shift+Y — вкл/выкл)',
     backup_warning: '⚠️ Память расширения не вечна. Регулярно делайте экспорт в Anki, чтобы случайно не потерять словарь.',
     anki_video_link: '▶ Момент в видео',
 
@@ -436,7 +449,9 @@
     deepl_key_label: 'Clave API de DeepL (Free o Pro)',
     deepl_hint_prefix: 'Las claves Free terminan en ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Las cuentas Pro se detectan automáticamente.',
-    deepl_privacy_note: 'Se guarda localmente en el gestor de userscripts y se envía únicamente a la API de DeepL.',
+    deepl_privacy_note: 'Se guarda localmente en el navegador o gestor de scripts y se envía únicamente a la API de DeepL.',
+    deepl_saved_placeholder: 'Guardada de forma segura — pega una clave nueva para reemplazarla',
+    btn_clear_key: 'Borrar clave guardada',
     deepl_link: 'Obtener clave gratuita de DeepL ➔',
     key_connected: 'Conectado ✓', key_needed: 'Clave requerida',
 
@@ -464,12 +479,16 @@
     font_sys: 'Sistema (Modern Sans)', font_roboto: 'Estilo YouTube (Roboto)',
     font_serif: 'Editorial (Georgia)', font_mono: 'Código (Monospace)',
 
-    vocab_title: 'Vocabulario guardado', tab_cards: 'Tarjetas de estudio', tab_export: 'Exportar a Anki',
+    vocab_title: 'Vocabulario guardado', tab_cards: 'Tarjetas', tab_list: 'Lista', tab_export: 'Exportar y copia',
+    search_placeholder: 'Buscar palabra, traducción o contexto...',
+    list_no_matches: 'No se encontraron coincidencias.',
+    btn_dl_json: '💾 Copia (.json)', btn_import_json: '📥 Importar (.json)',
+    import_ok: 'Importadas', import_skipped: 'omitidas', import_err: 'Archivo JSON de respaldo no válido.',
     vocab_empty: 'No hay palabras en este par de idiomas. Haz clic en una palabra y pulsa ⭐ para añadirla.',
     pair_select_title: 'Par lingüístico actual',
     card_trans_shown: '(traducción visible)', card_check_hint: '(clic para comprobar)',
     watch_moment: '▶ Ver contexto en el video ↗',
-    card_subhint: 'Atajos: Espacio = Voltear, ← / → = Navegar tarjetas',
+    card_subhint: 'Atajos: Espacio = Voltear, S = Escuchar, ← / → = Navegar (Alt+Shift+Y alterna subtítulos)',
     backup_warning: '⚠️ El almacenamiento del navegador es volátil. Exporta regularmente a Anki para no perder tus datos.',
     anki_video_link: '▶ Momento del video',
 
@@ -529,7 +548,9 @@
     deepl_key_label: 'DeepL API-Schlüssel (Free oder Pro)',
     deepl_hint_prefix: 'Kostenlose Schlüssel enden auf ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro-Abonnements werden automatisch erkannt.',
-    deepl_privacy_note: 'Wird lokal im Userscript-Manager gespeichert und ausschließlich an die DeepL API gesendet.',
+    deepl_privacy_note: 'Wird lokal im Browser-/Skriptspeicher gesichert und ausschließlich an die DeepL API gesendet.',
+    deepl_saved_placeholder: 'Sicher gespeichert — neuen Schlüssel zum Ersetzen einfügen',
+    btn_clear_key: 'Gespeicherten Schlüssel löschen',
     deepl_link: 'Kostenlosen DeepL-Schlüssel anfordern ➔',
     key_connected: 'Verbunden ✓', key_needed: 'Schlüssel fehlt',
 
@@ -557,12 +578,16 @@
     font_sys: 'Systemstandard (Modern Sans)', font_roboto: 'YouTube-Stil (Roboto)',
     font_serif: 'Buchschrift (Georgia)', font_mono: 'Programmierschrift (Monospace)',
 
-    vocab_title: 'Gespeicherter Wortschatz', tab_cards: 'Karteikarten', tab_export: 'Anki-Export',
+    vocab_title: 'Gespeicherter Wortschatz', tab_cards: 'Karteikarten', tab_list: 'Wortliste', tab_export: 'Export & Backup',
+    search_placeholder: 'Wort, Übersetzung oder Kontext suchen...',
+    list_no_matches: 'Keine passenden Wörter gefunden.',
+    btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
+    import_ok: 'Importiert', import_skipped: 'übersprungen', import_err: 'Ungültige JSON-Backup-Datei.',
     vocab_empty: 'Für dieses Sprachenpaar sind noch keine Vokabeln gespeichert. Klicke auf ein Wort und drücke ⭐.',
     pair_select_title: 'Aktuelles Sprachenpaar',
     card_trans_shown: '(Übersetzung aufgedeckt)', card_check_hint: '(Klicken zum Aufdecken)',
     watch_moment: '▶ Szene im Video ansehen ↗',
-    card_subhint: 'Tasten: Leertaste = Umdrehen, ← / → = Vokabel wechseln',
+    card_subhint: 'Tasten: Leertaste = Umdrehen, S = Anhören, ← / → = Wechseln (Alt+Shift+Y schaltet um)',
     backup_warning: '⚠️ Browserspeicher kann gelöscht werden. Exportiere dein Deck regelmäßig nach Anki.',
     anki_video_link: '▶ Video-Zeitstempel',
 
@@ -622,7 +647,9 @@
     deepl_key_label: 'Clé API DeepL (Free ou Pro)',
     deepl_hint_prefix: 'Les clés gratuites se terminent par ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Les abonnements Pro sont détectés automatiquement.',
-    deepl_privacy_note: 'Stockée localement dans votre gestionnaire de scripts et envoyée uniquement à l\'API DeepL.',
+    deepl_privacy_note: 'Stockée localement dans votre navigateur/gestionnaire et envoyée uniquement à l\'API DeepL.',
+    deepl_saved_placeholder: 'Enregistrée en sécurité — collez une nouvelle clé pour remplacer',
+    btn_clear_key: 'Effacer la clé enregistrée',
     deepl_link: 'Obtenir une clé API DeepL gratuite ➔',
     key_connected: 'Connectée ✓', key_needed: 'Clé requise',
 
@@ -650,12 +677,16 @@
     font_sys: 'Système (Modern Sans)', font_roboto: 'YouTube (Roboto)',
     font_serif: 'Livre (Georgia)', font_mono: 'Développeur (Monospace)',
 
-    vocab_title: 'Vocabulaire enregistré', tab_cards: 'Cartes mémoire', tab_export: 'Exportation Anki',
+    vocab_title: 'Vocabulaire enregistré', tab_cards: 'Cartes', tab_list: 'Liste', tab_export: 'Export & Sauvegarde',
+    search_placeholder: 'Rechercher un mot, une traduction ou un contexte...',
+    list_no_matches: 'Aucun mot correspondant.',
+    btn_dl_json: '💾 Sauvegarde (.json)', btn_import_json: '📥 Importer (.json)',
+    import_ok: 'Importés', import_skipped: 'ignorés', import_err: 'Fichier de sauvegarde JSON invalide.',
     vocab_empty: 'Aucun mot dans cette paire de langues. Cliquez sur un mot dans les sous-titres et appuyez sur ⭐.',
     pair_select_title: 'Paire de langues actuelle',
     card_trans_shown: '(traduction visible)', card_check_hint: '(cliquer pour vérifier)',
     watch_moment: '▶ Revoir la scène en vidéo ↗',
-    card_subhint: 'Raccourcis : Espace = Retourner, ← / → = Parcourir les cartes',
+    card_subhint: 'Raccourcis : Espace = Retourner, S = Écouter, ← / → = Parcourir (Alt+Shift+Y active/désactive)',
     backup_warning: '⚠️ Le stockage local du navigateur est éphémère. Exportez régulièrement vers Anki.',
     anki_video_link: '▶ Moment de la vidéo',
 
@@ -783,6 +814,10 @@
     return typeof val === 'string' && val.length > 0 && val.length <= 200 && DEEPL_KEY_RE.test(val);
   }
 
+  function isConfiguredDeepLKey(val) {
+    return val === DEEPL_STORED_SENTINEL || isValidDeepLKey(val);
+  }
+
   function isValidWord(x) {
     return Boolean(x) && typeof x === 'object' && typeof x.w === 'string' && x.w.trim() !== '';
   }
@@ -896,7 +931,7 @@
     }
 
     const rawKey = typeof cfg.deeplKey === 'string' ? cfg.deeplKey.trim() : '';
-    cfg.deeplKey = isValidDeepLKey(rawKey) ? rawKey : '';
+    cfg.deeplKey = isConfiguredDeepLKey(rawKey) ? rawKey : '';
 
     const knownProviders = DEFAULT_CONFIG.providerOrder;
     if (!Array.isArray(cfg.providerOrder)) {
@@ -937,7 +972,7 @@
     }
 
     isAvailable(cfg) {
-      if (this.needKey && !isValidDeepLKey(cfg.deeplKey)) return false;
+      if (this.needKey && !isConfiguredDeepLKey(cfg.deeplKey)) return false;
       return Date.now() >= this.cooldownUntil;
     }
 
@@ -1026,19 +1061,25 @@
     }
 
     async translate(text, cfg, signal) {
-      const key = cfg.deeplKey.trim();
-      if (!isValidDeepLKey(key)) throw new Error(this.t('err_deepl_key'));
-      const isFreeKey = key.endsWith(':fx');
-      const apiUrl = isFreeKey ? 'https://api-free.deepl.com/v2/translate' : 'https://api.deepl.com/v2/translate';
+      const key = String(cfg.deeplKey || '').trim();
+      const useStoredKey = key === DEEPL_STORED_SENTINEL;
+      if (!useStoredKey && !isValidDeepLKey(key)) throw new Error(this.t('err_deepl_key'));
+      const isFreeKey = !useStoredKey && key.endsWith(':fx');
+      const apiUrl = (useStoredKey || isFreeKey)
+        ? 'https://api-free.deepl.com/v2/translate'
+        : 'https://api.deepl.com/v2/translate';
       let targetLang = cfg.nativeLang.toUpperCase();
       if (targetLang === 'EN') targetLang = 'EN-US';
       if (targetLang === 'PT') targetLang = 'PT-PT';
       if (targetLang === 'ZH') targetLang = 'ZH-HANS';
       const sourceLang = cfg.studyLang.toUpperCase();
+      const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      if (!useStoredKey) headers.Authorization = `DeepL-Auth-Key ${key}`;
       const res = await this.http.request({
         method: 'POST',
         url: apiUrl,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `DeepL-Auth-Key ${key}` },
+        headers,
+        useStoredDeepLKey: useStoredKey,
         data: `text=${encodeURIComponent(text)}&source_lang=${encodeURIComponent(sourceLang)}&target_lang=${encodeURIComponent(targetLang)}`,
       }, signal);
       const data = JSON.parse(res.responseText);
@@ -1608,7 +1649,11 @@
       this.updateTitles();
     }
 
-    updateTitles() { this.btnVocab.title = I18n.t('ytp_vocab_title'); }
+    updateTitles() {
+      const label = I18n.t('ytp_vocab_title');
+      this.btnVocab.title = label;
+      this.btnVocab.setAttribute('aria-label', label);
+    }
 
     mount(playerContainer) {
       try {
@@ -1779,6 +1824,8 @@
     margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--ywc-brd);
     display: flex; flex-direction: column; gap: 6px;
   }
+  .ywc-deepl-input-row { display: flex; align-items: center; gap: 6px; }
+  .ywc-deepl-input-row .ywc-input { flex: 1 1 auto; min-width: 0; }
   .ywc-deepl-box .ywc-input { height: 32px; padding: 4px 8px; font-size: 12px; }
   .ywc-deepl-link-row {
     display: flex; justify-content: space-between; align-items: center;
@@ -1841,6 +1888,23 @@
     border: 1px solid var(--ywc-acc); padding: 8px 10px; border-radius: 8px;
     margin-top: 10px; text-align: center; opacity: .85;
   }
+  .ywc-search-input { margin-bottom: 10px; }
+  .ywc-word-list { display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow-y: auto; padding-right: 2px; }
+  .ywc-word-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    background: var(--ywc-panel); border: 1px solid var(--ywc-brd); border-radius: 8px; padding: 10px 12px;
+  }
+  .ywc-word-row-main { flex: 1 1 auto; min-width: 0; }
+  .ywc-word-row-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+  .ywc-word-row-w { font-weight: 700; color: var(--ywc-acc); font-size: 15px; word-break: break-word; }
+  .ywc-word-row-read { font-size: 12px; color: var(--ywc-mut); }
+  .ywc-word-row-tr { font-size: 14px; color: var(--ywc-fg); margin-top: 2px; word-break: break-word; }
+  .ywc-word-row-ctx { font-size: 12px; color: var(--ywc-mut); font-style: italic; margin-top: 4px; line-height: 1.35; }
+  .ywc-word-row-ctx b { color: var(--ywc-fg); }
+  .ywc-word-row-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+  .ywc-import-status { font-size: 12px; margin-top: 8px; min-height: 16px; }
+  .ywc-import-ok { color: var(--ywc-ok); }
+  .ywc-import-err { color: var(--ywc-err); }
   `;
     }
 
@@ -1900,14 +1964,19 @@
       this.overlay = DOM.el('div', 'ywc-overlay');
       this.modal = DOM.el('div', 'ywc-modal');
       this.modal.tabIndex = -1;
+      this.modal.setAttribute('role', 'dialog');
+      this.modal.setAttribute('aria-modal', 'true');
+      this.modal.setAttribute('aria-labelledby', 'ywc-modal-title');
 
       const head = DOM.el('div', 'ywc-modal-title');
       this.titleEl = DOM.el('span', null, titleText);
+      this.titleEl.id = 'ywc-modal-title';
       head.append(this.titleEl);
 
       this.actionsWrap = DOM.el('div', 'ywc-modal-actions');
       this.btnX = DOM.el('button', 'ywc-btn', '❌');
       this.btnX.title = I18n.t('btn_close');
+      this.btnX.setAttribute('aria-label', I18n.t('btn_close'));
       this.actionsWrap.appendChild(this.btnX);
       head.appendChild(this.actionsWrap);
 
@@ -1964,6 +2033,25 @@
         e.preventDefault();
         e.stopPropagation();
         this.close();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = this.modal.querySelectorAll
+          ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+          : [];
+        if (focusables.length > 0) {
+          const active = this.shadow?.activeElement;
+          const idx = focusables.indexOf(active);
+          if (e.shiftKey) {
+            if (idx <= 0) {
+              e.preventDefault();
+              focusables[focusables.length - 1].focus();
+            }
+          } else if (idx === -1 || idx >= focusables.length - 1) {
+            e.preventDefault();
+            focusables[0].focus();
+          }
+        }
         return;
       }
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
@@ -2216,7 +2304,7 @@
           let badgeLabel = I18n.t(p.badgeKey);
           let isConfigured = false;
           if (p.id === 'deepl') {
-            isConfigured = isValidDeepLKey(cfg.deeplKey);
+            isConfigured = isConfiguredDeepLKey(cfg.deeplKey);
             badgeLabel = isConfigured ? I18n.t('key_connected') : I18n.t('key_needed');
           }
           const row = makeRow(
@@ -2234,22 +2322,47 @@
 
           if (p.id === 'deepl') {
             const deeplBox = DOM.el('div', 'ywc-deepl-box');
+            let hasStoredSentinel = cfg.deeplKey === DEEPL_STORED_SENTINEL;
+            const inputRow = DOM.el('div', 'ywc-deepl-input-row');
             const inpKey = DOM.el('input', 'ywc-input');
             inpKey.type = 'password';
             inpKey.autocomplete = 'off';
             inpKey.spellcheck = false;
-            inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-            inpKey.value = cfg.deeplKey || '';
-            inpKey.oninput = () => {
-              cfg.deeplKey = inpKey.value.trim();
-              if (deeplBadgeNode) {
-                const hasKey = isValidDeepLKey(cfg.deeplKey);
-                const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
-                deeplBadgeNode.textContent = label;
-                deeplBadgeNode.title = label;
-                deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
-              }
+            inpKey.placeholder = hasStoredSentinel
+              ? I18n.t('deepl_saved_placeholder')
+              : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
+            inpKey.value = hasStoredSentinel ? '' : (cfg.deeplKey || '');
+
+            const syncBadge = () => {
+              if (!deeplBadgeNode) return;
+              const hasKey = isConfiguredDeepLKey(cfg.deeplKey);
+              const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
+              deeplBadgeNode.textContent = label;
+              deeplBadgeNode.title = label;
+              deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
             };
+
+            const btnClearKey = DOM.el('button', 'ywc-mini', '✕');
+            btnClearKey.type = 'button';
+            btnClearKey.title = I18n.t('btn_clear_key');
+            btnClearKey.setAttribute('aria-label', I18n.t('btn_clear_key'));
+            btnClearKey.style.display = hasStoredSentinel ? 'inline-flex' : 'none';
+            btnClearKey.onclick = () => {
+              hasStoredSentinel = false;
+              cfg.deeplKey = '';
+              inpKey.value = '';
+              inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
+              btnClearKey.style.display = 'none';
+              syncBadge();
+            };
+
+            inpKey.oninput = () => {
+              const val = inpKey.value.trim();
+              cfg.deeplKey = val || (hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
+              syncBadge();
+            };
+
+            inputRow.append(inpKey, btnClearKey);
 
             const linkRow = DOM.el('div', 'ywc-deepl-link-row');
             const hintSpan = DOM.el('span', 'ywc-desc', I18n.t('deepl_hint_prefix') + I18n.t('deepl_hint_bold') + I18n.t('deepl_hint_suffix'));
@@ -2260,7 +2373,7 @@
 
             linkRow.append(hintSpan, apiLink);
             const privacyNote = DOM.el('div', 'ywc-privacy-note', I18n.t('deepl_privacy_note'));
-            deeplBox.append(inpKey, linkRow, privacyNote);
+            deeplBox.append(inputRow, linkRow, privacyNote);
             row.appendChild(deeplBox);
           }
 
@@ -2606,17 +2719,37 @@
       this.trEl.onclick = async () => {
         if (!this.currentTranslationText || this.isCopying) return;
         this.isCopying = true;
+        let copied = false;
         try {
-          await navigator.clipboard.writeText(this.currentTranslationText);
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(this.currentTranslationText);
+            copied = true;
+          }
+        } catch {}
+        if (!copied) {
+          try {
+            const tmp = DOM.el('textarea');
+            tmp.value = this.currentTranslationText;
+            tmp.setAttribute('readonly', '');
+            tmp.style.position = 'fixed';
+            tmp.style.opacity = '0';
+            tmp.style.pointerEvents = 'none';
+            document.body.appendChild(tmp);
+            tmp.focus();
+            tmp.select();
+            copied = Boolean(document.execCommand && document.execCommand('copy'));
+            tmp.remove();
+          } catch {}
+        }
+        if (copied) {
           this.trEl.textContent = I18n.t('pop_copied');
           clearTimeout(this.copyTimeout);
           this.copyTimeout = setTimeout(() => {
             this.trEl.textContent = this.currentTranslationText;
             this.isCopying = false;
           }, 1000);
-        } catch (e) {
+        } else {
           this.isCopying = false;
-          console.warn('[YWC] Copy error:', e);
         }
       };
 
@@ -2625,8 +2758,11 @@
 
     updateLocalization() {
       this.btnSpeak.title = I18n.t('btn_speak');
+      this.btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
       this.btnSave.title = I18n.t('btn_save');
+      this.btnSave.setAttribute('aria-label', I18n.t('btn_save'));
       this.btnClose.title = I18n.t('btn_close');
+      this.btnClose.setAttribute('aria-label', I18n.t('btn_close'));
       this.trEl.title = I18n.t('pop_copy_hint');
     }
 
@@ -2860,6 +2996,8 @@
 
   // --- src/ui/vocabulary-modal.js ---
 
+  const MAX_IMPORT_JSON_BYTES = 5_000_000;
+
   class VocabularyModal extends BaseModal {
     constructor(opts) {
       super(I18n.t('vocab_title'), {
@@ -2876,23 +3014,28 @@
       this.btnCopy = null;
       this.btnDl = null;
       this.btnDlAll = null;
+      this.btnDlJson = null;
       this.btnClear = null;
+      this._renderListItems = null;
+      this._activeTab = 'cards';
 
       this.wordsMap = opts.getWordsMap();
       this.pair = opts.initialPair;
       this.pairs = Object.keys(this.wordsMap)
-        .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].length)
+        .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x)))
         .sort();
       if (!this.pairs.includes(this.pair)) this.pairs.unshift(this.pair);
       this.loadPair(this.pair);
 
-      const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
-      btnHdrSettings.title = I18n.t('btn_settings');
-      btnHdrSettings.onclick = () => {
-        this.close({ handoff: true, resumeVideo: false });
-        this.opts.onOpenSettings();
-      };
-      this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
+      if (typeof this.opts.onOpenSettings === 'function') {
+        const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
+        btnHdrSettings.title = I18n.t('btn_settings');
+        btnHdrSettings.onclick = () => {
+          this.close({ handoff: true, resumeVideo: false });
+          this.opts.onOpenSettings();
+        };
+        this.actionsWrap.insertBefore(btnHdrSettings, this.btnX);
+      }
 
       this.render();
     }
@@ -2936,6 +3079,7 @@
       });
       this.pairs.forEach(p => this.updatePairPill(p));
       this.loadPair(this.pair);
+      if (this._renderListItems) this._renderListItems();
       this.refreshExportContent();
     }
 
@@ -2958,15 +3102,16 @@
       }
       const isEmpty = this.list.length === 0;
       const hasAnyWords = Object.keys(this.wordsMap).some(
-        k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].length > 0
+        k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x))
       );
       if (this.btnCopy) this.btnCopy.disabled = isEmpty;
       if (this.btnDl) this.btnDl.disabled = isEmpty;
       if (this.btnDlAll) this.btnDlAll.disabled = !hasAnyWords;
+      if (this.btnDlJson) this.btnDlJson.disabled = !hasAnyWords;
       if (this.btnClear) this.btnClear.disabled = isEmpty;
     }
 
-    switchPair(pair) {
+    switchPair(pair, keepTab = false) {
       if (this.cardKeyHandler) {
         window.removeEventListener('keydown', this.cardKeyHandler, true);
         this.cardKeyHandler = null;
@@ -2975,6 +3120,7 @@
       this.clearConfirmTimer = null;
       clearTimeout(this.copyBtnTimer);
       this.copyBtnTimer = null;
+      if (!keepTab) this._activeTab = 'cards';
       if (this.contentWrap) this.contentWrap.remove();
       this.wordsMap = this.opts.getWordsMap();
       this.loadPair(pair);
@@ -2992,27 +3138,41 @@
     renderBody() {
       this.contentWrap = DOM.el('div');
       const tabs = DOM.el('div', 'ywc-tabs');
-      const tabFcBtn = DOM.el('button', 'ywc-tab active', I18n.t('tab_cards'));
-      const tabExBtn = DOM.el('button', 'ywc-tab', I18n.t('tab_export'));
-      tabs.append(tabFcBtn, tabExBtn);
-      const fcContent = this.createFlashcardTab();
-      const exContent = this.createExportTab();
-      tabFcBtn.onclick = () => {
-        tabExBtn.classList.remove('active'); tabFcBtn.classList.add('active');
-        exContent.classList.remove('active'); fcContent.classList.add('active');
-        if (this.cardKeyHandler) window.addEventListener('keydown', this.cardKeyHandler, true);
+      const tabBtns = {
+        cards: DOM.el('button', 'ywc-tab', I18n.t('tab_cards')),
+        list: DOM.el('button', 'ywc-tab', I18n.t('tab_list')),
+        export: DOM.el('button', 'ywc-tab', I18n.t('tab_export')),
       };
-      tabExBtn.onclick = () => {
-        tabFcBtn.classList.remove('active'); tabExBtn.classList.add('active');
-        fcContent.classList.remove('active'); exContent.classList.add('active');
-        if (this.cardKeyHandler) window.removeEventListener('keydown', this.cardKeyHandler, true);
+      tabs.append(tabBtns.cards, tabBtns.list, tabBtns.export);
+
+      const panels = {
+        cards: this.createFlashcardTab(),
+        list: this.createListTab(),
+        export: this.createExportTab(),
       };
-      this.contentWrap.append(tabs, fcContent, exContent);
+
+      const activateTab = name => {
+        this._activeTab = name;
+        Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
+        Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
+        if (this.cardKeyHandler) {
+          if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
+          else window.removeEventListener('keydown', this.cardKeyHandler, true);
+        }
+        if (name === 'list' && this._renderListItems) this._renderListItems();
+      };
+
+      tabBtns.cards.onclick = () => activateTab('cards');
+      tabBtns.list.onclick = () => activateTab('list');
+      tabBtns.export.onclick = () => activateTab('export');
+
+      activateTab(this._activeTab || 'cards');
+      this.contentWrap.append(tabs, panels.cards, panels.list, panels.export);
       this.modal.appendChild(this.contentWrap);
     }
 
     createFlashcardTab() {
-      const fcContent = DOM.el('div', 'ywc-tab-content active');
+      const fcContent = DOM.el('div', 'ywc-tab-content');
       if (this.list.length === 0) {
         fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
         return fcContent;
@@ -3069,12 +3229,19 @@
       const flipCard = () => { isFlipped = !isFlipped; renderCard(); };
       const nextCard = () => { idx = (idx + 1) % shuffled.length; isFlipped = false; renderCard(); };
       const prevCard = () => { idx = (idx - 1 + shuffled.length) % shuffled.length; isFlipped = false; renderCard(); };
+      const speakCurrentCard = () => {
+        const item = shuffled[idx];
+        if (item && typeof this.opts.onSpeak === 'function') {
+          this.opts.onSpeak(item.w, pairStudy);
+        }
+      };
       const deleteCurrentCard = () => {
         const item = shuffled[idx];
         if (!item) return;
         this.list = this.opts.onDeleteWord(item.w, this.pair);
         this.wordsMap = this.opts.getWordsMap();
         this.updatePairPill(this.pair);
+        if (this._renderListItems) this._renderListItems();
         this.refreshExportContent();
         shuffled.splice(idx, 1);
         if (shuffled.length === 0) {
@@ -3098,10 +3265,21 @@
       const btnPrev = DOM.el('button', 'ywc-btn', I18n.t('btn_prev')); btnPrev.onclick = prevCard;
       const btnFlip = DOM.el('button', 'ywc-btn', I18n.t('btn_flip')); btnFlip.onclick = flipCard;
       const btnNext = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_next')); btnNext.onclick = nextCard;
+      navBar.append(btnPrev, btnFlip, btnNext);
+
+      if (typeof this.opts.onSpeak === 'function') {
+        const btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+        btnSpeak.title = I18n.t('btn_speak');
+        btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
+        btnSpeak.onclick = speakCurrentCard;
+        navBar.appendChild(btnSpeak);
+      }
+
       const btnDel = DOM.el('button', 'ywc-btn ywc-btn-danger-ghost', '🗑');
       btnDel.title = I18n.t('btn_delete_word');
+      btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
       btnDel.onclick = deleteCurrentCard;
-      navBar.append(btnPrev, btnFlip, btnNext, btnDel);
+      navBar.appendChild(btnDel);
 
       const subHint = DOM.el('div', 'ywc-card-subhint', I18n.t('card_subhint'));
       const warn = DOM.el('div', 'ywc-backup-warn', I18n.t('backup_warning'));
@@ -3110,7 +3288,6 @@
       this.cardKeyHandler = e => {
         if (!fcContent.classList.contains('active')) return;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-        // Resolve the real focused element inside our closed shadow tree.
         const t = path.includes(this.host) ? (this.shadow.activeElement || e.target) : e.target;
         const tag = (t && t.tagName) ? t.tagName : '';
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
@@ -3118,9 +3295,111 @@
         if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); flipCard(); }
         else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); e.stopPropagation(); nextCard(); }
         else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); e.stopPropagation(); prevCard(); }
+        else if (e.code === 'KeyS') { e.preventDefault(); e.stopPropagation(); speakCurrentCard(); }
       };
-      window.addEventListener('keydown', this.cardKeyHandler, true);
       return fcContent;
+    }
+
+    createListTab() {
+      const listContent = DOM.el('div', 'ywc-tab-content');
+      const searchInp = DOM.el('input', 'ywc-input ywc-search-input');
+      searchInp.type = 'search';
+      searchInp.placeholder = I18n.t('search_placeholder');
+      searchInp.setAttribute('aria-label', I18n.t('search_placeholder'));
+
+      const rowsWrap = DOM.el('div', 'ywc-word-list');
+      const [pairStudy, pairNative] = String(this.pair).split('-');
+
+      const renderRows = () => {
+        rowsWrap.textContent = '';
+        if (!this.list.length) {
+          rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
+          return;
+        }
+        const q = String(searchInp.value || '').trim().toLowerCase();
+        const filtered = q
+          ? this.list.filter(item => (
+            String(item.w || '').toLowerCase().includes(q)
+            || String(item.tr || '').toLowerCase().includes(q)
+            || String(item.read || '').toLowerCase().includes(q)
+            || String(item.ctx || '').toLowerCase().includes(q)
+          ))
+          : this.list;
+
+        if (!filtered.length) {
+          rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('list_no_matches')));
+          return;
+        }
+
+        // Show newest words first for quick review.
+        [...filtered].reverse().forEach(item => {
+          const row = DOM.el('div', 'ywc-word-row');
+          const main = DOM.el('div', 'ywc-word-row-main');
+
+          const headLine = DOM.el('div', 'ywc-word-row-head');
+          const wSpan = DOM.el('span', 'ywc-word-row-w', item.w);
+          wSpan.lang = toHtmlLang(pairStudy);
+          headLine.appendChild(wSpan);
+          if (item.read) {
+            headLine.appendChild(DOM.el('span', 'ywc-word-row-read', `[${item.read}]`));
+          }
+          main.appendChild(headLine);
+
+          if (item.tr) {
+            const trEl = DOM.el('div', 'ywc-word-row-tr', item.tr);
+            trEl.lang = toHtmlLang(pairNative);
+            main.appendChild(trEl);
+          }
+
+          if (item.ctx) {
+            const ctxEl = DOM.el('div', 'ywc-word-row-ctx');
+            ctxEl.lang = toHtmlLang(pairStudy);
+            DOM.safeHighlight(ctxEl, item.ctx, item.w, pairStudy);
+            main.appendChild(ctxEl);
+          }
+
+          const actions = DOM.el('div', 'ywc-word-row-actions');
+          const safeUrl = DOM.parseSafeVideoUrl(item.url);
+          if (safeUrl) {
+            const link = DOM.el('a', 'ywc-mini ywc-link', '▶');
+            link.href = safeUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.title = I18n.t('watch_moment');
+            link.setAttribute('aria-label', I18n.t('watch_moment'));
+            actions.appendChild(link);
+          }
+
+          if (typeof this.opts.onSpeak === 'function') {
+            const btnSpeak = DOM.el('button', 'ywc-mini', '🔊');
+            btnSpeak.title = I18n.t('btn_speak');
+            btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
+            btnSpeak.onclick = () => this.opts.onSpeak(item.w, pairStudy);
+            actions.appendChild(btnSpeak);
+          }
+
+          const btnDel = DOM.el('button', 'ywc-mini ywc-btn-danger-ghost', '🗑');
+          btnDel.title = I18n.t('btn_delete_word');
+          btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
+          btnDel.onclick = () => {
+            this.list = this.opts.onDeleteWord(item.w, this.pair);
+            this.wordsMap = this.opts.getWordsMap();
+            this.updatePairPill(this.pair);
+            this.refreshExportContent();
+            renderRows();
+          };
+          actions.appendChild(btnDel);
+
+          row.append(main, actions);
+          rowsWrap.appendChild(row);
+        });
+      };
+
+      searchInp.oninput = renderRows;
+      this._renderListItems = renderRows;
+      renderRows();
+      listContent.append(searchInp, rowsWrap);
+      return listContent;
     }
 
     downloadBlob(blob, filename) {
@@ -3134,7 +3413,7 @@
     createExportTab() {
       const exContent = DOM.el('div', 'ywc-tab-content');
       const ta = DOM.el('textarea', 'ywc-input');
-      ta.style.height = '22vh';
+      ta.style.height = '20vh';
       ta.style.fontFamily = 'monospace';
       ta.style.fontSize = '12px';
       ta.readOnly = true;
@@ -3179,6 +3458,58 @@
         this.downloadBlob(blob, `youtube-words-backup-${DOM.today()}.zip`);
       };
 
+      const btnDlJson = DOM.el('button', 'ywc-btn', I18n.t('btn_dl_json'));
+      this.btnDlJson = btnDlJson;
+      btnDlJson.onclick = () => {
+        const payload = {
+          format: 'yt-word-catcher-backup',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          words: this.opts.getWordsMap(),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+        this.downloadBlob(blob, `youtube-words-backup-${DOM.today()}.json`);
+      };
+
+      const importStatus = DOM.el('div', 'ywc-import-status');
+      let btnImportJson = null;
+      if (typeof this.opts.onImportBackup === 'function') {
+        const fileInp = DOM.el('input');
+        fileInp.type = 'file';
+        fileInp.accept = '.json,application/json';
+        fileInp.style.display = 'none';
+        fileInp.onchange = async () => {
+          const file = fileInp.files && fileInp.files[0];
+          fileInp.value = '';
+          if (!file) return;
+          if (file.size > MAX_IMPORT_JSON_BYTES) {
+            importStatus.textContent = I18n.t('import_err');
+            importStatus.className = 'ywc-import-status ywc-import-err';
+            return;
+          }
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            const res = this.opts.onImportBackup(parsed);
+            if (!res || !res.valid) {
+              importStatus.textContent = I18n.t('import_err');
+              importStatus.className = 'ywc-import-status ywc-import-err';
+              return;
+            }
+            this.syncExternalWords(this.opts.getWordsMap());
+            importStatus.textContent = `${I18n.t('import_ok')}: +${res.added} (${res.skipped} ${I18n.t('import_skipped')})`;
+            importStatus.className = 'ywc-import-status ywc-import-ok';
+          } catch {
+            importStatus.textContent = I18n.t('import_err');
+            importStatus.className = 'ywc-import-status ywc-import-err';
+          }
+        };
+
+        btnImportJson = DOM.el('button', 'ywc-btn', I18n.t('btn_import_json'));
+        btnImportJson.onclick = () => fileInp.click();
+        exContent.appendChild(fileInp);
+      }
+
       const btnClear = DOM.el('button', 'ywc-btn', I18n.t('btn_clear_vocab'));
       this.btnClear = btnClear;
       let clearArmed = false;
@@ -3204,12 +3535,14 @@
         this.wordsMap = this.opts.getWordsMap();
         this.list = [];
         this.updatePairPill(this.pair);
-        this.switchPair(this.pair);
+        this.switchPair(this.pair, true);
       };
 
       this.refreshExportContent();
-      exBar.append(btnCopy, btnDl, btnDlAll, btnClear);
-      exContent.append(ta, exBar);
+      exBar.append(btnCopy, btnDl, btnDlAll, btnDlJson);
+      if (btnImportJson) exBar.appendChild(btnImportJson);
+      exBar.appendChild(btnClear);
+      exContent.append(ta, exBar, importStatus);
       return exContent;
     }
 
@@ -3543,7 +3876,22 @@
         if (!meta?.external) return;
         if (this.activeModal instanceof SettingsModal) return;
         this._applyConfig(nextCfg);
+        if (this.popup.isOpen() && this.currentWord) {
+          this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+        }
       });
+
+      this._hotkeyAc = new AbortController();
+      document.addEventListener('keydown', e => {
+        if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyY') return;
+        if (this.activeModal) return;
+        const t = e.target;
+        const tag = (t && t.tagName) ? t.tagName : '';
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.setEnabled(!this.store.getConfig().enabled);
+      }, { signal: this._hotkeyAc.signal });
     }
 
     _applyConfig(cfg) {
@@ -3674,6 +4022,11 @@
         onOpen: lc.onOpen,
         onClose: lc.onClose,
         onOpenSettings: () => this.openSettingsModal(),
+        onSpeak: (word, studyLang) => {
+          const cfg = this.store.getConfig();
+          this.tts.speak(word, studyLang, cfg.ttsOrder);
+        },
+        onImportBackup: raw => this.store.importWordsBackup(raw),
         onDeleteWord: (word, pair) => this.store.deleteWord(word, pair),
         onClearPair: pair => {
           this.store.clearWords(pair);
@@ -3798,6 +4151,10 @@
         this.selectionController.destroy();
         this.selectionController = null;
       }
+      if (this._hotkeyAc) {
+        this._hotkeyAc.abort();
+        this._hotkeyAc = null;
+      }
       if (this._lookupAc) { this._lookupAc.abort(); this._lookupAc = null; }
       if (this.activeModal) this.activeModal.close({ handoff: false, resumeVideo: false });
       if (this.menuAdapter && typeof this.menuAdapter.clear === 'function') {
@@ -3818,9 +4175,10 @@
   // --- src/storage/app-store.js ---
 
   /**
-   * In-memory cached state store backed by a pluggable StorageAdapter.
-   * Avoids repeated JSON.parse on hot read paths (hasWord, getWords) while
-   * still refreshing from persistence before writes to prevent cross-tab races.
+   * In-memory cached state store backed by a platform-agnostic StorageAdapter
+   * (`UserscriptStorageAdapter` or `ExtensionStorageAdapter`).
+   * Keeps hot read paths synchronous while delegating persistence and cross-tab
+   * sync to the injected adapter.
    */
   class AppStore {
     constructor(adapter, { browserLang } = {}) {
@@ -3875,13 +4233,7 @@
     }
 
     reloadConfig() {
-      const { stored: rawStored, needsGmReset, recoveredFromLs, needsLsSeed } = this.adapter.readConfigRecord();
-      let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
-
-      if (!stored) {
-        const legacy = convertLegacyV5Config(this.adapter.readLegacyConfig());
-        if (legacy) stored = legacy;
-      }
+      const { stored, needsPrimarySync = false, needsMirrorSeed = false } = this.adapter.readConfig();
 
       const cfg = { ...DEFAULT_CONFIG, ...(stored || {}) };
       if (!stored) {
@@ -3889,11 +4241,8 @@
       }
 
       const clean = sanitizeConfig(cfg);
-      if (needsGmReset || recoveredFromLs) {
-        this.adapter.writeGmConfigOnly(clean);
-      }
-      if (needsLsSeed) {
-        this.adapter.seedPublicConfigMirror(clean);
+      if ((needsPrimarySync || needsMirrorSeed) && typeof this.adapter.syncConfig === 'function') {
+        this.adapter.syncConfig(clean, { primary: needsPrimarySync, mirror: needsMirrorSeed });
       }
       this._config = clean;
       return clean;
@@ -3913,28 +4262,16 @@
     }
 
     reloadWords() {
-      const { map, corruptKey, needsLegacyMigration } = this.adapter.readWordsRecord();
+      const { map, corruptKey = null } = this.adapter.readWords(pairKey(this._config));
       if (corruptKey) this._corruptKey = corruptKey;
-
-      if (needsLegacyMigration) {
-        const migrated = {};
-        const legacy = this.adapter.readLegacyWords();
-        if (legacy && legacy.length) {
-          migrated[pairKey(this._config)] = legacy.filter(x => isValidWord(x));
-        }
-        this.adapter.writeWordsMap(migrated);
-        this._wordsMap = migrated;
-        return migrated;
-      }
-
-      this._wordsMap = map || {};
+      this._wordsMap = isPlainObject(map) ? map : {};
       return this._wordsMap;
     }
 
     _persistPairWords(list, pair) {
       const freshMap = { ...this.reloadWords() };
       freshMap[pair] = list;
-      this.adapter.writeWordsMap(freshMap);
+      this.adapter.writeWords(freshMap);
       this._wordsMap = freshMap;
       this._emitWords({ external: false });
     }
@@ -3997,6 +4334,62 @@
       this._persistPairWords([], pair);
     }
 
+    /**
+     * Imports a JSON vocabulary backup (enables backup restore and migration
+     * from Userscript to Browser Extension) by merging non-duplicate words per pair.
+     */
+    importWordsBackup(rawBackup) {
+      const source = isPlainObject(rawBackup)
+        ? (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup)
+        : null;
+      if (!source) return { added: 0, skipped: 0, pairs: 0, valid: false };
+
+      const freshMap = { ...this.reloadWords() };
+      let added = 0;
+      let skipped = 0;
+      let touchedPairs = 0;
+
+      for (const pair of Object.keys(source)) {
+        if (!PAIR_RE.test(pair) || !Array.isArray(source[pair])) continue;
+        const lang = studyLangFromPair(pair);
+        const existing = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
+          ? freshMap[pair].filter(x => isValidWord(x))
+          : [];
+        const seen = new Set(existing.map(x => normalizeWordKey(x.w, lang)));
+        let pairAdded = 0;
+
+        for (const entry of source[pair]) {
+          if (!isValidWord(entry)) { skipped++; continue; }
+          const cleanWord = normalizeWordText(entry.w).slice(0, 500);
+          const key = normalizeWordKey(cleanWord, lang);
+          if (!key || seen.has(key)) { skipped++; continue; }
+          seen.add(key);
+          existing.push({
+            w: cleanWord,
+            tr: String(entry.tr || '').trim().slice(0, 500),
+            read: String(entry.read || '').trim().slice(0, 300),
+            ctx: String(entry.ctx || '').trim().slice(0, 500),
+            url: DOM.parseSafeVideoUrl(entry.url),
+            d: typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : DOM.today(),
+          });
+          added++;
+          pairAdded++;
+        }
+
+        if (pairAdded > 0) {
+          freshMap[pair] = existing;
+          touchedPairs++;
+        }
+      }
+
+      if (added > 0) {
+        this.adapter.writeWords(freshMap);
+        this._wordsMap = freshMap;
+        this._emitWords({ external: false });
+      }
+      return { added, skipped, pairs: touchedPairs, valid: true };
+    }
+
     subscribeConfig(listener) {
       this._configListeners.add(listener);
       return () => this._configListeners.delete(listener);
@@ -4043,6 +4436,7 @@
   /**
    * Persistence adapter combining Tampermonkey/Violentmonkey GM_* storage with
    * a youtube.com localStorage resilience mirror (strictly excluding deeplKey).
+   * Encapsulates all userscript-specific legacy v5/v6 migrations and mirror sync.
    */
   class UserscriptStorageAdapter {
     constructor(env = {}) {
@@ -4130,7 +4524,7 @@
       return ts <= this._now() + 86_400_000 ? ts : 0;
     }
 
-    readConfigRecord() {
+    readConfig() {
       const { value: gmRaw, corrupted } = this._gmGetWithMeta(STORAGE_KEYS.CONFIG, null, { backupCorrupt: false });
       const gmStored = isPlainObject(gmRaw) ? gmRaw : null;
       const needsGmReset = corrupted || (gmRaw !== null && !gmStored);
@@ -4138,36 +4532,42 @@
       const lsRaw = this._lsGet(LS_STORAGE_KEYS.CONFIG);
       const lsStored = isPlainObject(lsRaw) ? lsRaw : null;
 
-      let stored = null;
+      let rawStored = null;
       let recoveredFromLs = false;
 
       if (gmStored && lsStored) {
         if (this._readTrustedLsTs(lsStored._updatedAt) > readTimestamp(gmStored._updatedAt)) {
           // localStorage has a newer write (e.g., GM_setValue failed to persist in Safari).
           // Keep deeplKey exclusively from GM storage.
-          stored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
+          rawStored = { ...lsStored, deeplKey: gmStored.deeplKey || '' };
           recoveredFromLs = true;
         } else {
-          stored = gmStored;
+          rawStored = gmStored;
         }
       } else if (gmStored) {
-        stored = gmStored;
+        rawStored = gmStored;
       } else if (lsStored) {
-        stored = { ...lsStored, deeplKey: '' };
+        rawStored = { ...lsStored, deeplKey: '' };
         recoveredFromLs = true;
+      }
+
+      let stored = rawStored ? applyLegacyConfigFields(rawStored) : null;
+      if (!stored) {
+        const rawLegacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
+        const legacy = convertLegacyV5Config(isPlainObject(rawLegacy) ? rawLegacy : null);
+        if (legacy) stored = legacy;
       }
 
       return {
         stored,
-        needsGmReset,
-        recoveredFromLs,
-        needsLsSeed: Boolean(gmStored && !lsStored),
+        needsPrimarySync: needsGmReset || recoveredFromLs,
+        needsMirrorSeed: Boolean(gmStored && !lsStored),
       };
     }
 
-    readLegacyConfig() {
-      const raw = this._gmGetParsed(STORAGE_KEYS.LEGACY_CONFIG, null);
-      return isPlainObject(raw) ? raw : null;
+    syncConfig(cleanCfg, { primary = false, mirror = false } = {}) {
+      if (primary) this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
+      if (mirror) this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
     }
 
     writeConfig(cleanCfg, { bumpTimestamp = true } = {}) {
@@ -4185,15 +4585,7 @@
       return out;
     }
 
-    writeGmConfigOnly(cleanCfg) {
-      this._gmSetJson(STORAGE_KEYS.CONFIG, cleanCfg);
-    }
-
-    seedPublicConfigMirror(cleanCfg) {
-      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(cleanCfg));
-    }
-
-    readWordsRecord() {
+    readWords(defaultPair) {
       const { value: gmRaw, corruptKey } = this._gmGetWithMeta(STORAGE_KEYS.WORDS, null, { backupCorrupt: true });
       const gmMap = isPlainObject(gmRaw) ? gmRaw : null;
       const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
@@ -4206,15 +4598,21 @@
         if (lsMap) {
           this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
           if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-          return { map: lsMap, corruptKey, needsLegacyMigration: false };
+          return { map: lsMap, corruptKey };
         }
-        return { map: null, corruptKey, needsLegacyMigration: true };
+        const migrated = {};
+        const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
+        if (Array.isArray(legacy) && legacy.length && defaultPair) {
+          migrated[defaultPair] = legacy.filter(x => isValidWord(x));
+        }
+        this.writeWords(migrated);
+        return { map: migrated, corruptKey };
       }
 
       if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
         this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
-        return { map: lsMap, corruptKey, needsLegacyMigration: false };
+        return { map: lsMap, corruptKey };
       }
 
       if (!lsMap && hasWordEntries(gmMap)) {
@@ -4222,15 +4620,10 @@
         if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
       }
 
-      return { map: gmMap, corruptKey, needsLegacyMigration: false };
+      return { map: gmMap, corruptKey };
     }
 
-    readLegacyWords() {
-      const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
-      return Array.isArray(legacy) ? legacy : null;
-    }
-
-    writeWordsMap(map) {
+    writeWords(map) {
       const prevTs = Math.max(
         readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
         this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))

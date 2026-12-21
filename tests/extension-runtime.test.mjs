@@ -3,20 +3,30 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALLOWED_API_HOSTS, DEFAULT_CONFIG, STORAGE_KEYS } from '../src/config/constants.js';
+import {
+  ALLOWED_API_HOSTS,
+  DEEPL_STORED_SENTINEL,
+  DEFAULT_CONFIG,
+  STORAGE_KEYS,
+  UI_LANGS,
+} from '../src/config/constants.js';
 import { HttpClient } from '../src/services/http-client.js';
+import { TranslationManager } from '../src/services/providers.js';
 import { TtsService } from '../src/services/tts-service.js';
 import { AppStore } from '../src/storage/app-store.js';
 import { createBackgroundController, validateProxyRequest } from '../extension/src/background.js';
+import { sendRuntimeMessage } from '../extension/src/browser-api.js';
 import { createExtensionHttpTransport } from '../extension/src/extension-http-transport.js';
 import { ExtensionStorageAdapter } from '../extension/src/extension-storage-adapter.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-function createMockExtensionApi(initialLocal = {}) {
+function createMockExtensionApi(initialLocal = {}, { delaySet = false } = {}) {
   const localData = { ...initialLocal };
   const listeners = new Set();
+  const deferredSets = [];
+  const setWaiters = [];
 
   const api = {
     runtime: { id: 'ext-test-id' },
@@ -30,13 +40,27 @@ function createMockExtensionApi(initialLocal = {}) {
           }
           return out;
         },
-        set: async items => {
-          const changes = {};
-          for (const [k, v] of Object.entries(items)) {
-            changes[k] = { oldValue: localData[k], newValue: v };
-            localData[k] = v;
+        set: items => {
+          const apply = () => {
+            const changes = {};
+            for (const [k, v] of Object.entries(items)) {
+              changes[k] = { oldValue: localData[k], newValue: v };
+              localData[k] = v;
+            }
+            for (const fn of [...listeners]) fn(changes, 'local');
+          };
+          if (!delaySet) {
+            apply();
+            return Promise.resolve();
           }
-          for (const fn of [...listeners]) fn(changes, 'local');
+          return new Promise(resolve => {
+            deferredSets.push(() => {
+              apply();
+              resolve();
+            });
+            const waiter = setWaiters.shift();
+            if (waiter) waiter();
+          });
         },
       },
       onChanged: {
@@ -50,6 +74,13 @@ function createMockExtensionApi(initialLocal = {}) {
     api,
     getLocal: () => localData,
     listenerCount: () => listeners.size,
+    flushNextSet: async () => {
+      if (!deferredSets.length) {
+        await new Promise(resolve => setWaiters.push(resolve));
+      }
+      const fn = deferredSets.shift();
+      if (fn) fn();
+    },
     emitExternalChange: async items => {
       const changes = {};
       for (const [k, v] of Object.entries(items)) {
@@ -62,28 +93,30 @@ function createMockExtensionApi(initialLocal = {}) {
 }
 
 describe('Extension runtime (storage, background proxy, bundles)', () => {
-  it('hydrates AppStore from browser.storage.local, syncs external changes, and ignores self-echo', async () => {
+  it('hydrates AppStore from browser.storage.local, masks deeplKey in content cache, and ignores self-echo across rapid writes', async () => {
+    const realKey = '12345678-aaaa-bbbb-cccc-1234567890ab:fx';
     const mock = createMockExtensionApi({
       [STORAGE_KEYS.CONFIG]: {
         ...DEFAULT_CONFIG,
         studyLang: 'ja',
         nativeLang: 'ru',
-        deeplKey: '12345678-aaaa-bbbb-cccc-1234567890ab:fx',
+        deeplKey: realKey,
         _updatedAt: 1000,
       },
       [STORAGE_KEYS.WORDS]: {
         'ja-ru': [{ w: '猫', tr: 'кошка', read: 'neko', ctx: '猫が好き', url: '', d: '2026-12-21' }],
       },
       [STORAGE_KEYS.WORDS_TS]: 1000,
-    });
+    }, { delaySet: true });
 
     let nowVal = 2000;
-    const adapter = new ExtensionStorageAdapter({ api: mock.api, now: () => nowVal });
+    const adapter = new ExtensionStorageAdapter({ api: mock.api, now: () => nowVal, maskSecrets: true });
     await adapter.init();
     const store = new AppStore(adapter, { browserLang: 'en-US' });
 
+    // Content script cache only sees sentinel, never the raw DeepL key
     assert.equal(store.getConfig().studyLang, 'ja');
-    assert.equal(store.getConfig().deeplKey, '12345678-aaaa-bbbb-cccc-1234567890ab:fx');
+    assert.equal(store.getConfig().deeplKey, DEEPL_STORED_SENTINEL);
     assert.equal(store.hasWord('猫', 'ja-ru'), true);
 
     let extCfgEvents = 0;
@@ -91,22 +124,34 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     store.subscribeConfig((_cfg, meta) => { if (meta?.external) extCfgEvents++; });
     store.subscribeWords((_w, meta) => { if (meta?.external) extWordEvents++; });
 
-    // Local writes must persist to browser.storage.local without triggering external self-echo
+    // Rapid consecutive writes before storage.onChanged fires must NOT roll back cache
     store.saveConfig({ ...store.getConfig(), theme: 'midnight' });
     store.toggleWord('犬', 'собака', 'inu', '', '', 'ja-ru');
+    store.toggleWord('鳥', 'птица', 'tori', '', '', 'ja-ru');
+
+    // Flush queued storage.local.set calls one by one (simulating async onChanged arrival)
+    await mock.flushNextSet(); // config write
+    await mock.flushNextSet(); // words write #1 (2 words) -> must NOT roll back cache from 3 words!
+    assert.equal(store.getWords('ja-ru').length, 3);
+    await mock.flushNextSet(); // words write #2 (3 words)
     await adapter.flush();
 
+    assert.equal(store.getWords('ja-ru').length, 3);
+    assert.equal(mock.getLocal()[STORAGE_KEYS.WORDS]['ja-ru'].length, 3);
+    // Saving unrelated config change preserved the real DeepL key in storage.local
     assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'midnight');
-    assert.equal(mock.getLocal()[STORAGE_KEYS.WORDS]['ja-ru'].length, 2);
+    assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].deeplKey, realKey);
+    assert.equal(store.getConfig().deeplKey, DEEPL_STORED_SENTINEL);
     assert.equal(extCfgEvents, 0);
     assert.equal(extWordEvents, 0);
 
     // External update (e.g. from toolbar popup or another tab) must propagate immediately
     nowVal += 500;
     await mock.emitExternalChange({
-      [STORAGE_KEYS.CONFIG]: { ...store.getConfig(), studyLang: 'de', _updatedAt: nowVal },
+      [STORAGE_KEYS.CONFIG]: { ...mock.getLocal()[STORAGE_KEYS.CONFIG], studyLang: 'de', _updatedAt: nowVal },
     });
     assert.equal(store.getConfig().studyLang, 'de');
+    assert.equal(store.getConfig().deeplKey, DEEPL_STORED_SENTINEL);
     assert.equal(extCfgEvents, 1);
 
     nowVal += 500;
@@ -121,8 +166,30 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(mock.listenerCount(), 0);
   });
 
-  it('validates background proxy URLs, headers, sender id, credentials: omit, and binary MP3 round-trip', async () => {
-    // Host & protocol & method & header validation
+  it('calls browser.* Promise APIs directly without passing extra callback arguments', async () => {
+    const savedBrowser = globalThis.browser;
+    try {
+      let argCounts = [];
+      globalThis.browser = {
+        runtime: {
+          id: 'ff-test',
+          sendMessage: (...args) => {
+            argCounts.push(args.length);
+            if (args.length > 1) throw new TypeError('Unexpected callback argument in browser.*');
+            return Promise.resolve({ ok: true });
+          },
+        },
+      };
+      const res = await sendRuntimeMessage(globalThis.browser, { type: 'ywc:ping' });
+      assert.deepEqual(res, { ok: true });
+      assert.deepEqual(argCounts, [1]);
+    } finally {
+      if (savedBrowser === undefined) delete globalThis.browser;
+      else globalThis.browser = savedBrowser;
+    }
+  });
+
+  it('validates background proxy URLs, isolates stored DeepL key in background, enforces credentials: omit, and proxies binary MP3', async () => {
     assert.equal(validateProxyRequest({ url: 'https://evil.example/api', method: 'GET' }).ok, false);
     assert.equal(validateProxyRequest({ url: 'http://translate.googleapis.com/x', method: 'GET' }).ok, false);
     assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com/x', method: 'DELETE' }).ok, false);
@@ -137,18 +204,48 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(gReq.headers['X-Evil'], undefined);
     assert.equal(gReq.headers['Content-Type'], 'application/json');
 
-    const dlReq = validateProxyRequest({
-      url: 'https://api-free.deepl.com/v2/translate',
-      method: 'POST',
-      headers: { Authorization: 'DeepL-Auth-Key test:fx', 'Content-Type': 'application/x-www-form-urlencoded' },
-      data: 'text=hi',
+    // DeepL sentinel flow: content script never sends raw key; background injects Pro/Free URL + Authorization
+    let seenUrl = '';
+    let seenHeaders = null;
+    const seenMessages = [];
+    const deeplBg = createBackgroundController({
+      runtimeId: 'ext-self',
+      readStoredDeepLKey: async () => 'pro-secret-key-999',
+      fetchImpl: async (url, init) => {
+        seenUrl = url;
+        seenHeaders = init.headers;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ translations: [{ text: 'Привет' }] }),
+        };
+      },
     });
-    assert.equal(dlReq.ok, true);
-    assert.equal(dlReq.headers.Authorization, 'DeepL-Auth-Key test:fx');
+    const deeplApi = {
+      runtime: {
+        id: 'ext-self',
+        sendMessage: msg => {
+          seenMessages.push(msg);
+          return deeplBg.handleMessage(msg, { id: 'ext-self' });
+        },
+      },
+    };
+    const tm = new TranslationManager(new HttpClient(createExtensionHttpTransport(deeplApi)));
+    const tr = await tm.translate('hello', {
+      ...DEFAULT_CONFIG,
+      studyLang: 'en',
+      nativeLang: 'ru',
+      providerOrder: ['deepl'],
+      deeplKey: DEEPL_STORED_SENTINEL,
+    });
+    assert.equal(tr.main, 'Привет');
+    assert.equal(seenUrl, 'https://api.deepl.com/v2/translate');
+    assert.equal(seenHeaders.Authorization, 'DeepL-Auth-Key pro-secret-key-999');
+    assert.equal(JSON.stringify(seenMessages).includes('pro-secret-key-999'), false);
 
-    // Full end-to-end round-trip: TtsService -> HttpClient -> ExtensionHttpTransport -> BackgroundController
+    // Binary MP3 round-trip via background proxy
     const mp3 = new Uint8Array(256);
-    mp3[0] = 0x49; mp3[1] = 0x44; mp3[2] = 0x33; // "ID3"
+    mp3[0] = 0x49; mp3[1] = 0x44; mp3[2] = 0x33;
     mp3[255] = 0xAB;
     let seenInit = null;
 
@@ -165,7 +262,6 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       },
     });
 
-    // Reject foreign sender id
     assert.equal(bg.handleMessage({ type: 'ywc:http', url: 'https://translate.google.com/translate_tts' }, { id: 'other-ext' }), null);
 
     const mockApi = {
@@ -174,9 +270,7 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
         sendMessage: msg => bg.handleMessage(msg, { id: 'ext-self' }),
       },
     };
-    const http = new HttpClient(createExtensionHttpTransport(mockApi));
-    const tts = new TtsService(http);
-
+    const tts = new TtsService(new HttpClient(createExtensionHttpTransport(mockApi)));
     const audioBuf = await tts.fetchGoogleTts('hello', 'en');
     const outBytes = new Uint8Array(audioBuf);
     assert.equal(outBytes.byteLength, 256);
@@ -212,7 +306,7 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(abortBg.inFlightCount(), 0);
   });
 
-  it('builds clean Chrome, Firefox, and Safari MV3 bundles with valid manifests, icons, and zero GM_* leaks', () => {
+  it('builds clean Chrome, Firefox, and Safari MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {
     const targets = ['chrome', 'firefox', 'safari'];
     const expectedHosts = new Set([
       'https://www.youtube.com/*',
@@ -225,7 +319,16 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 
       assert.equal(manifest.manifest_version, 3);
+      assert.equal(manifest.default_locale, 'en');
+      assert.equal(manifest.name, '__MSG_extName__');
+      assert.equal(manifest.description, '__MSG_extDescription__');
       assert.equal(manifest.version, PKG.version);
+      assert.equal(manifest.options_ui?.page, 'options.html');
+      if (target === 'safari') {
+        assert.equal(Object.hasOwn(manifest.options_ui, 'open_in_tab'), false);
+      } else {
+        assert.equal(manifest.options_ui.open_in_tab, true);
+      }
       assert.deepEqual(manifest.permissions, ['storage', 'declarativeNetRequestWithHostAccess']);
       assert.deepEqual(new Set(manifest.host_permissions), expectedHosts);
       assert.equal(manifest.host_permissions.includes('<all_urls>'), false);
@@ -238,8 +341,17 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
         assert.equal(Object.hasOwn(manifest.background, 'persistent'), false);
       }
 
-      // Required assets & valid PNG magic bytes for all icon sizes
-      for (const asset of ['popup.html', 'popup.css', 'rules-tts.json']) {
+      const dnrRules = JSON.parse(fs.readFileSync(path.join(dir, 'rules-tts.json'), 'utf8'));
+      assert.deepEqual(dnrRules[0].condition.resourceTypes, ['xmlhttprequest', 'other']);
+
+      for (const locale of UI_LANGS) {
+        const msgFile = path.join(dir, '_locales', locale, 'messages.json');
+        const msgs = JSON.parse(fs.readFileSync(msgFile, 'utf8'));
+        assert.ok(msgs.extName?.message);
+        assert.ok(msgs.extDescription?.message);
+      }
+
+      for (const asset of ['popup.html', 'popup.css', 'options.html', 'rules-tts.json']) {
         assert.equal(fs.existsSync(path.join(dir, asset)), true, `Missing ${asset} in dist/${target}`);
       }
       for (const sz of [16, 32, 48, 128]) {
@@ -250,8 +362,7 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
         assert.equal(iconBytes[3], 71);
       }
 
-      // All JS bundles parse cleanly and contain zero GM_*, zero forbidden sinks, zero localStorage mirror keys
-      for (const script of ['content.js', 'background.js', 'popup.js']) {
+      for (const script of ['content.js', 'background.js', 'popup.js', 'options.js']) {
         const src = fs.readFileSync(path.join(dir, script), 'utf8');
         assert.doesNotThrow(() => new Function(src), `Syntax error in dist/${target}/${script}`);
         assert.equal(/\bGM_/.test(src), false, `Unexpected GM_* reference in dist/${target}/${script}`);

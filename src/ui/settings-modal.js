@@ -1,4 +1,5 @@
 import {
+  DEEPL_STORED_SENTINEL,
   FONT_PRESETS,
   LANGUAGES,
   THEMES,
@@ -7,7 +8,7 @@ import {
 } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
 import {
-  isValidDeepLKey,
+  isConfiguredDeepLKey,
   sanitizeConfig,
   sanitizeTtsOrder,
 } from '../domain/schema.js';
@@ -234,7 +235,7 @@ export class SettingsModal extends BaseModal {
         let badgeLabel = I18n.t(p.badgeKey);
         let isConfigured = false;
         if (p.id === 'deepl') {
-          isConfigured = isValidDeepLKey(cfg.deeplKey);
+          isConfigured = isConfiguredDeepLKey(cfg.deeplKey);
           badgeLabel = isConfigured ? I18n.t('key_connected') : I18n.t('key_needed');
         }
         const row = makeRow(
@@ -252,22 +253,47 @@ export class SettingsModal extends BaseModal {
 
         if (p.id === 'deepl') {
           const deeplBox = DOM.el('div', 'ywc-deepl-box');
+          let hasStoredSentinel = cfg.deeplKey === DEEPL_STORED_SENTINEL;
+          const inputRow = DOM.el('div', 'ywc-deepl-input-row');
           const inpKey = DOM.el('input', 'ywc-input');
           inpKey.type = 'password';
           inpKey.autocomplete = 'off';
           inpKey.spellcheck = false;
-          inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-          inpKey.value = cfg.deeplKey || '';
-          inpKey.oninput = () => {
-            cfg.deeplKey = inpKey.value.trim();
-            if (deeplBadgeNode) {
-              const hasKey = isValidDeepLKey(cfg.deeplKey);
-              const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
-              deeplBadgeNode.textContent = label;
-              deeplBadgeNode.title = label;
-              deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
-            }
+          inpKey.placeholder = hasStoredSentinel
+            ? I18n.t('deepl_saved_placeholder')
+            : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
+          inpKey.value = hasStoredSentinel ? '' : (cfg.deeplKey || '');
+
+          const syncBadge = () => {
+            if (!deeplBadgeNode) return;
+            const hasKey = isConfiguredDeepLKey(cfg.deeplKey);
+            const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
+            deeplBadgeNode.textContent = label;
+            deeplBadgeNode.title = label;
+            deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
           };
+
+          const btnClearKey = DOM.el('button', 'ywc-mini', '✕');
+          btnClearKey.type = 'button';
+          btnClearKey.title = I18n.t('btn_clear_key');
+          btnClearKey.setAttribute('aria-label', I18n.t('btn_clear_key'));
+          btnClearKey.style.display = hasStoredSentinel ? 'inline-flex' : 'none';
+          btnClearKey.onclick = () => {
+            hasStoredSentinel = false;
+            cfg.deeplKey = '';
+            inpKey.value = '';
+            inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
+            btnClearKey.style.display = 'none';
+            syncBadge();
+          };
+
+          inpKey.oninput = () => {
+            const val = inpKey.value.trim();
+            cfg.deeplKey = val || (hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
+            syncBadge();
+          };
+
+          inputRow.append(inpKey, btnClearKey);
 
           const linkRow = DOM.el('div', 'ywc-deepl-link-row');
           const hintSpan = DOM.el('span', 'ywc-desc', I18n.t('deepl_hint_prefix') + I18n.t('deepl_hint_bold') + I18n.t('deepl_hint_suffix'));
@@ -278,7 +304,7 @@ export class SettingsModal extends BaseModal {
 
           linkRow.append(hintSpan, apiLink);
           const privacyNote = DOM.el('div', 'ywc-privacy-note', I18n.t('deepl_privacy_note'));
-          deeplBox.append(inpKey, linkRow, privacyNote);
+          deeplBox.append(inputRow, linkRow, privacyNote);
           row.appendChild(deeplBox);
         }
 

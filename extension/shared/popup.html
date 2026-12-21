@@ -16,18 +16,28 @@
       <span id="ywc-pop-ver" class="ywc-popup-ver"></span>
     </header>
 
+    <div id="ywc-pop-perms" class="ywc-popup-banner" hidden>
+      <p id="ywc-pop-perms-text"></p>
+      <button id="ywc-pop-perms-btn" type="button" class="ywc-popup-btn ywc-popup-btn-primary"></button>
+    </div>
+
+    <div id="ywc-pop-reload" class="ywc-popup-banner" hidden>
+      <p id="ywc-pop-reload-text"></p>
+      <button id="ywc-pop-reload-btn" type="button" class="ywc-popup-btn"></button>
+    </div>
+
     <label class="ywc-popup-toggle">
       <input id="ywc-pop-enabled" type="checkbox" checked />
-      <span id="ywc-pop-enabled-label">Interactive subtitles enabled</span>
+      <span id="ywc-pop-enabled-label">Enable custom interactive subtitles</span>
     </label>
 
     <section class="ywc-popup-langs">
       <div class="ywc-popup-field">
-        <label id="ywc-pop-study-label" for="ywc-pop-study">Study language</label>
+        <label id="ywc-pop-study-label" for="ywc-pop-study">Video Spoken Language</label>
         <select id="ywc-pop-study"></select>
       </div>
       <div class="ywc-popup-field">
-        <label id="ywc-pop-native-label" for="ywc-pop-native">Your language</label>
+        <label id="ywc-pop-native-label" for="ywc-pop-native">Translation Language</label>
         <select id="ywc-pop-native"></select>
       </div>
     </section>

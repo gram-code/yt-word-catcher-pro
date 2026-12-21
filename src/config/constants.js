@@ -54,6 +54,7 @@ export const DEFAULT_CONFIG = {
 
 export const PAIR_RE = /^[a-z]{2,3}-[a-z]{2,3}$/;
 export const DEEPL_KEY_RE = /^[A-Za-z0-9\-:]+$/;
+export const DEEPL_STORED_SENTINEL = '__YWC_STORED_DEEPL_KEY__';
 
 export const STORAGE_KEYS = {
   WORDS: 'ywc_words_v7',

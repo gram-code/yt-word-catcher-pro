@@ -276,4 +276,35 @@ describe('AppStore & UserscriptStorageAdapter', () => {
       JSON.parse = origParse;
     }
   });
+
+  it('imports JSON vocabulary backups cleanly, deduplicating NFC/Turkish entries and stripping unsafe URLs', () => {
+    const mock = createMockEnv();
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+    store.toggleWord('İstanbul', 'Istanbul', '', '', 'https://youtu.be/abcdefghijk?t=5', 'tr-en');
+
+    const res = store.importWordsBackup({
+      format: 'yt-word-catcher-backup',
+      version: 1,
+      words: {
+        'tr-en': [
+          { w: 'istanbul', tr: 'dup', read: '', ctx: '', url: '' },
+          { w: 'IŞIK', tr: 'light', read: '', ctx: 'IŞIK açıldı', url: 'https://evil.example/phish' },
+        ],
+        'fr-en': [
+          { w: 'cafe\u0301', tr: 'coffee', read: '', ctx: '', url: 'https://youtu.be/abcdefghijk?t=9', d: '2026-12-20' },
+          { w: 'café', tr: 'dup2', read: '', ctx: '', url: '' },
+        ],
+        '../../evil': [{ w: 'bad', tr: 'ignored' }],
+      },
+    });
+
+    assert.deepEqual(res, { added: 2, skipped: 2, pairs: 2, valid: true });
+    assert.equal(store.getWords('tr-en').length, 2);
+    assert.equal(store.getWords('tr-en')[1].url, '');
+    assert.equal(store.getWords('fr-en').length, 1);
+    assert.equal(store.getWords('fr-en')[0].w, 'café');
+    assert.equal(store.getWords('fr-en')[0].url, 'https://youtu.be/abcdefghijk?t=9');
+    assert.equal(store.importWordsBackup(null).valid, false);
+    store.destroy();
+  });
 });

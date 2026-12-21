@@ -1,6 +1,7 @@
 import {
   DEFAULT_CONFIG,
   DEEPL_KEY_RE,
+  DEEPL_STORED_SENTINEL,
   FONT_ALLOWLIST,
   LANGUAGES,
   THEMES,
@@ -18,6 +19,10 @@ export function isPlainObject(v) {
 
 export function isValidDeepLKey(val) {
   return typeof val === 'string' && val.length > 0 && val.length <= 200 && DEEPL_KEY_RE.test(val);
+}
+
+export function isConfiguredDeepLKey(val) {
+  return val === DEEPL_STORED_SENTINEL || isValidDeepLKey(val);
 }
 
 export function isValidWord(x) {
@@ -133,7 +138,7 @@ export function sanitizeConfig(input) {
   }
 
   const rawKey = typeof cfg.deeplKey === 'string' ? cfg.deeplKey.trim() : '';
-  cfg.deeplKey = isValidDeepLKey(rawKey) ? rawKey : '';
+  cfg.deeplKey = isConfiguredDeepLKey(rawKey) ? rawKey : '';
 
   const knownProviders = DEFAULT_CONFIG.providerOrder;
   if (!Array.isArray(cfg.providerOrder)) {
