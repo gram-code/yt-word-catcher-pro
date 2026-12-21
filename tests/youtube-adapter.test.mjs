@@ -20,6 +20,10 @@ describe('YouTubeAdapter', () => {
 
       globalThis.location = { origin: 'https://www.youtube.com', pathname: '/@channel', search: '?si=secret_tracking' };
       assert.equal(yt.getCurrentVideoUrl(), 'https://www.youtube.com/@channel');
+
+      // Malformed v query parameter must be ignored instead of interpolated into youtu.be URL
+      globalThis.location = { origin: 'https://www.youtube.com', pathname: '/watch', search: '?v=../../evil' };
+      assert.equal(yt.getCurrentVideoUrl(), 'https://www.youtube.com/watch');
     } finally {
       if (savedLocation === undefined) delete globalThis.location;
       else globalThis.location = savedLocation;
@@ -229,6 +233,91 @@ describe('YouTubeAdapter', () => {
       else globalThis.location = savedLoc;
       if (savedMo === undefined) delete globalThis.MutationObserver;
       else globalThis.MutationObserver = savedMo;
+    }
+  });
+
+  it('cancels pending rAF on destroy so destroyed adapter never resurrects, and detaches video when player disappears', () => {
+    const savedDoc = globalThis.document;
+    const savedWin = globalThis.window;
+    const savedLoc = globalThis.location;
+    const savedMo = globalThis.MutationObserver;
+    const savedRaf = globalThis.requestAnimationFrame;
+    const savedCancelRaf = globalThis.cancelAnimationFrame;
+
+    const pendingRafs = new Map();
+    let nextRaf = 1;
+    let playListeners = 0;
+    const video = {
+      addEventListener: (t) => { if (t === 'play') playListeners++; },
+      removeEventListener: (t) => { if (t === 'play') playListeners--; },
+    };
+    const cls = new Set();
+    let currentPlayer = {
+      id: 'movie_player',
+      hidden: false,
+      classList: {
+        toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+        remove: c => cls.delete(c),
+        contains: c => cls.has(c),
+      },
+      getBoundingClientRect: () => ({ width: 800, height: 450 }),
+      closest: () => null,
+      querySelector: sel => (sel === 'video' ? video : null),
+    };
+
+    try {
+      let moCallback = null;
+      globalThis.MutationObserver = class {
+        constructor(cb) { moCallback = cb; }
+        observe() {}
+        disconnect() {}
+      };
+      globalThis.requestAnimationFrame = fn => { const id = nextRaf++; pendingRafs.set(id, fn); return id; };
+      globalThis.cancelAnimationFrame = id => { pendingRafs.delete(id); };
+      globalThis.window = { addEventListener() {}, removeEventListener() {} };
+      globalThis.document = {
+        body: {},
+        visibilityState: 'visible',
+        addEventListener() {},
+        removeEventListener() {},
+        getElementById: id => (id === 'movie_player' ? currentPlayer : null),
+        querySelector: () => null,
+        querySelectorAll: () => (currentPlayer ? [currentPlayer] : []),
+      };
+      globalThis.location = { pathname: '/watch', search: '?v=11111111111', origin: 'https://www.youtube.com' };
+
+      const yt = new YouTubeAdapter({ onPlayerSync() {}, onCaptionsChange() {}, onVideoPlay() {} });
+      yt.start();
+      assert.equal(playListeners, 1);
+
+      // When player disappears, video play listener must be detached immediately
+      currentPlayer = null;
+      yt.checkPlayer();
+      assert.equal(playListeners, 0);
+      assert.equal(yt.video, null);
+
+      // Schedule rAF via observer, then destroy() -> rAF must be cancelled and must not resurrect
+      currentPlayer = {
+        id: 'movie_player',
+        hidden: false,
+        classList: { toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)), remove: c => cls.delete(c), contains: c => cls.has(c) },
+        getBoundingClientRect: () => ({ width: 800, height: 450 }),
+        closest: () => null,
+        querySelector: sel => (sel === 'video' ? video : null),
+      };
+      moCallback([]);
+      assert.equal(pendingRafs.size, 1);
+      yt.destroy();
+      assert.equal(pendingRafs.size, 0);
+      yt.checkPlayer();
+      assert.equal(yt.player, null);
+    } finally {
+      if (savedDoc === undefined) delete globalThis.document; else globalThis.document = savedDoc;
+      if (savedWin === undefined) delete globalThis.window; else globalThis.window = savedWin;
+      if (savedLoc === undefined) delete globalThis.location; else globalThis.location = savedLoc;
+      if (savedMo === undefined) delete globalThis.MutationObserver; else globalThis.MutationObserver = savedMo;
+      if (savedRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = savedRaf;
+      if (savedCancelRaf === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = savedCancelRaf;
     }
   });
 });

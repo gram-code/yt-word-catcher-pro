@@ -1,12 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../src/config/constants.js';
+import { DEFAULT_CONFIG, DEEPL_STORED_SENTINEL } from '../src/config/constants.js';
 import { YTWordCatcherApp } from '../src/app.js';
 import { AppStore } from '../src/storage/app-store.js';
 import { UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
 import { BaseModal } from '../src/ui/base-modal.js';
+import { YouTubePlayerBar } from '../src/ui/player-bar.js';
 import { SettingsModal } from '../src/ui/settings-modal.js';
 import { SubtitleSelectionController } from '../src/ui/subtitle-selection.js';
+import { dismissToast, showToast } from '../src/ui/toast.js';
+import { TranslationPopup } from '../src/ui/translation-popup.js';
 import { VocabularyModal } from '../src/ui/vocabulary-modal.js';
 
 function createDomEnv() {
@@ -638,6 +641,200 @@ describe('UI modals & SubtitleSelectionController', () => {
       app.openSettingsModal({ switchFromActive: true });
       assert.ok(app.activeModal instanceof SettingsModal);
       app.destroy();
+    } finally {
+      if (savedLoc === undefined) delete globalThis.location;
+      else globalThis.location = savedLoc;
+      dom.restore();
+    }
+  });
+
+  it('handles jittery clicks, right-click ignore, drag-off unfreeze, modifier/link flashcard shortcuts, live deck sync, and popup safety', async () => {
+    const dom = createDomEnv();
+    const savedLoc = globalThis.location;
+    try {
+      globalThis.location = { pathname: '/watch', search: '?v=11111111111', origin: 'https://www.youtube.com' };
+
+      // 1) SubtitleSelectionController: right-click ignored, 3px jittery click looks up snapped word, drag-off unfreezes
+      const container = document.createElement('div');
+      const box = document.createElement('div');
+      const hlLayer = document.createElement('div');
+      hlLayer.className = 'ywc-hl-layer';
+      const w1 = document.createElement('span');
+      w1.className = 'ywc-w';
+      const w1Txt = document.createTextNode('Hello');
+      w1.appendChild(w1Txt);
+      const outside = document.createElement('div');
+      box.append(hlLayer, w1);
+      container.appendChild(box);
+
+      let frozen = false;
+      const lookups = [];
+      const ctrl = new SubtitleSelectionController({
+        overlay: { container, box, clearHighlight() {}, highlightSelection() {} },
+        isFrozen: () => frozen,
+        isModalOpen: () => false,
+        onFreeze: () => { frozen = true; },
+        onUnfreeze: () => { frozen = false; },
+        onLookup: t => lookups.push(t),
+      });
+      ctrl.start();
+
+      // Right-click (button=2) must NOT freeze
+      container.dispatchEvent('mousedown', { button: 2, clientX: 10, clientY: 10 });
+      assert.equal(frozen, false);
+
+      // Jittery 3px click creating tiny non-collapsed selection inside word -> must still call onLookup('Hello')
+      let snappedStr = 'el';
+      dom.setSelection({
+        rangeCount: 1,
+        isCollapsed: false,
+        anchorNode: w1Txt,
+        focusNode: w1Txt,
+        getRangeAt: () => ({ collapsed: false, startContainer: w1Txt, startOffset: 1, endContainer: w1Txt, endOffset: 3 }),
+        setBaseAndExtent: (b, s, _b2, e) => { snappedStr = b.childNodes.slice(s, e).map(n => n.textContent).join(''); },
+        toString: () => snappedStr,
+      });
+      container.dispatchEvent('mousedown', { button: 0, clientX: 10, clientY: 10 });
+      assert.equal(frozen, true);
+      dom.dispatchWindow('mouseup', { button: 0, clientX: 13, clientY: 10, detail: 1, target: w1 });
+      assert.deepEqual(lookups, ['Hello']);
+
+      // Drag off box onto outside element with collapsed selection -> must unfreeze
+      dom.setSelection({
+        rangeCount: 1,
+        isCollapsed: true,
+        anchorNode: outside,
+        focusNode: outside,
+        getRangeAt: () => ({ collapsed: true, startContainer: outside, startOffset: 0, endContainer: outside, endOffset: 0 }),
+        setBaseAndExtent: () => {},
+        toString: () => '',
+      });
+      container.dispatchEvent('mousedown', { button: 0, clientX: 10, clientY: 10 });
+      assert.equal(frozen, true);
+      dom.dispatchWindow('mouseup', { button: 0, clientX: 200, clientY: 200, detail: 1, target: outside });
+      assert.equal(frozen, false);
+      ctrl.destroy();
+
+      // 2) SettingsModal: DeepL sentinel preserved across reorder + invalid key blocks save without wiping + handoff reverts preview
+      let savedCfg = null;
+      let reverted = 0;
+      const sm = new SettingsModal({
+        config: { ...DEFAULT_CONFIG, deeplKey: DEEPL_STORED_SENTINEL },
+        resolveProviderOrder: cfg => cfg.providerOrder,
+        getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+        onOpen: () => {},
+        onClose: () => {},
+        onRevertPreview: () => { reverted++; },
+        onSave: c => { savedCfg = c; },
+      });
+      const keyInput = sm.modal.querySelectorAll('.ywc-input')[0];
+      keyInput.value = 'invalid key with spaces';
+      keyInput.oninput();
+      const saveBtn = sm.modal.querySelectorAll('.ywc-act')[0];
+      saveBtn.onclick();
+      assert.equal(savedCfg, null); // Blocked invalid key!
+      assert.equal(sm.isClosed, false);
+      // Clearing input reverts to stored sentinel rather than wiping
+      keyInput.value = '';
+      keyInput.oninput();
+      assert.equal(sm.draftConfig.deeplKey, DEEPL_STORED_SENTINEL);
+      // Handoff close without saving must still revert preview
+      sm.close({ handoff: true, resumeVideo: false });
+      assert.equal(reverted, 1);
+
+      // 3) VocabularyModal: live syncExternalWords updates visible non-empty flashcards, modifiers ignored, Enter on <a> allowed
+      let spoken = 0;
+      let wordsMap = {
+        'en-ru': [
+          { w: 'alpha', tr: 'альфа', read: '', ctx: '', url: 'https://youtu.be/11111111111?t=1' },
+          { w: 'beta', tr: 'бета', read: '', ctx: '', url: '' },
+        ],
+      };
+      const vm = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => wordsMap,
+        onOpen: () => {},
+        onClose: () => {},
+        onSpeak: () => { spoken++; },
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+      // Ctrl+S must NOT trigger TTS
+      dom.dispatchWindow('keydown', { code: 'KeyS', ctrlKey: true, target: vm.modal, composedPath: () => [vm.modal], preventDefault() {}, stopPropagation() {} });
+      assert.equal(spoken, 0);
+      // Enter on <a> must NOT be prevented
+      const anchor = document.createElement('a');
+      let enterPrevented = false;
+      vm.shadow.activeElement = anchor;
+      dom.dispatchWindow('keydown', { code: 'Enter', target: anchor, composedPath: () => [anchor, vm.host], preventDefault() { enterPrevented = true; }, stopPropagation() {} });
+      assert.equal(enterPrevented, false);
+
+      // External update removing 'beta' while still on Flashcards tab must refresh visible deck immediately
+      wordsMap = { 'en-ru': [{ w: 'alpha', tr: 'альфа', read: '', ctx: '', url: '' }] };
+      vm.syncExternalWords(wordsMap);
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-word')[0].textContent, 'alpha');
+      assert.ok(vm.modal.querySelectorAll('.ywc-card-hint')[0].textContent.startsWith('1 / 1'));
+      vm.close({ handoff: false, resumeVideo: false });
+
+      // 4) Language pair change while popup is open closes popup so words are never saved to the wrong pair
+      let externalCb = null;
+      let storedCfg = { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' };
+      const customAdapter = {
+        readConfig: () => ({ stored: storedCfg }),
+        writeConfig: c => { storedCfg = c; return c; },
+        readWords: () => ({ map: {} }),
+        writeWords: () => {},
+        subscribe: ({ onExternalConfig }) => { externalCb = onExternalConfig; return () => {}; },
+      };
+      const store = new AppStore(customAdapter, { browserLang: 'en-US' });
+      const app = new YTWordCatcherApp(null, {
+        store,
+        httpClient: { request: () => Promise.reject(new Error('unexpected')) },
+        transManager: {
+          resolveOrder: cfg => cfg.providerOrder,
+          getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+          translate: async () => ({ main: 'привет', dict: [], translitSrc: '', alts: [], providerName: 'Test' }),
+        },
+        ttsService: { stop() {}, clearCache() {}, speak() {} },
+      });
+      await app.lookup('hello');
+      assert.equal(app.popup.isOpen(), true);
+      storedCfg = { ...storedCfg, studyLang: 'de', nativeLang: 'ru' };
+      externalCb();
+      assert.equal(app.popup.isOpen(), false);
+      app.destroy();
+
+      // 5) TranslationPopup handles undefined error message & async clipboard race; showToast replaces previous toast; PlayerBar button type
+      const pop = new TranslationPopup({ onSpeak() {}, onToggleSave() {}, onClose() {}, isSaved: () => false }, 'youtube');
+      assert.doesNotThrow(() => pop.showError('word', undefined));
+      const savedNav = globalThis.navigator;
+      let resolveCopy;
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { clipboard: { writeText: () => new Promise(r => { resolveCopy = r; }) } },
+      });
+      try {
+        pop.showResult('word', { main: 'old', providerName: 'Test', dict: [], alts: [] });
+        const copyPromise = pop.trEl.onclick();
+        pop.showLoading('next');
+        resolveCopy();
+        await copyPromise;
+        // Must NOT overwrite 'Translating...' with 'Copied'
+        assert.notEqual(pop.trEl.textContent, '✓ Copied to clipboard');
+      } finally {
+        Object.defineProperty(globalThis, 'navigator', { configurable: true, value: savedNav });
+      }
+
+      const bar = new YouTubePlayerBar({ onOpenVocab() {} });
+      assert.equal(bar.btnVocab.type, 'button');
+
+      showToast('First', 10000, 'youtube', 'info');
+      showToast('Second', 10000, 'youtube', 'info');
+      const toasts = dom.body.children.filter(c => c.classList.contains('ywc-toast-host'));
+      assert.equal(toasts.length, 1);
+      dismissToast();
+      assert.equal(dom.body.children.filter(c => c.classList.contains('ywc-toast-host')).length, 0);
     } finally {
       if (savedLoc === undefined) delete globalThis.location;
       else globalThis.location = savedLoc;

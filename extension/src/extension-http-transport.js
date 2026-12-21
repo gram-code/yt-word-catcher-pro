@@ -12,6 +12,13 @@ export function base64ToArrayBuffer(base64) {
   return bytes.buffer;
 }
 
+function generateRequestId(seq) {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `ywc_${globalThis.crypto.randomUUID()}`;
+  }
+  return `ywc_${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${seq}`;
+}
+
 /**
  * HttpClient transport for content scripts: routes cross-origin translation
  * and TTS requests through the extension background service worker / event page.
@@ -20,7 +27,7 @@ export function createExtensionHttpTransport(api = getExtensionApi()) {
   let nextReqId = 1;
 
   return function extensionHttpTransport(opts) {
-    const requestId = `ywc_${Date.now()}_${nextReqId++}`;
+    const requestId = generateRequestId(nextReqId++);
     let aborted = false;
 
     const payload = {

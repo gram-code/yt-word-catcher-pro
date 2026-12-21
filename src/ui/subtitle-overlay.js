@@ -11,7 +11,7 @@ export class SubtitleOverlay {
     this.box.appendChild(this.hlLayer);
     this.currentText = '';
     this.applyStyles(config);
-    ['pointerdown', 'mousedown'].forEach(t => {
+    ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach(t => {
       this.container.addEventListener(t, e => e.stopPropagation());
     });
   }

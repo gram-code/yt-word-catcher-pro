@@ -9,7 +9,8 @@ export class AnkiExporter {
     const cleanTr = String(x.tr || '').replace(/[\t\r\n]+/g, ' ').trim();
     const cleanRead = String(x.read || '').replace(/[\t\r\n]+/g, ' ').trim();
     const cleanCtx = String(x.ctx || '').replace(/[\t\r\n]+/g, ' ').trim();
-    const safeWord = DOM.escapeHtml(cleanWord);
+    // Prevent Anki from treating lines starting with '#' as comments/directives.
+    const safeWord = DOM.escapeHtml(cleanWord).replace(/^#/, '&#35;');
     const safeTr = DOM.escapeHtml(cleanTr);
     const safeRead = DOM.escapeHtml(cleanRead);
     const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord, studyLang);

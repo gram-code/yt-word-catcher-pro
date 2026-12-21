@@ -1,6 +1,6 @@
 export const LOCALE_RU = {
   btn_speak: 'Озвучить', btn_save: 'Сохранить слово', btn_settings: 'Настройки',
-  btn_close: 'Закрыть', btn_done: 'Готово', btn_save_cfg: 'Сохранить', btn_cancel: 'Отмена',
+  btn_close: 'Закрыть', btn_save_cfg: 'Сохранить', btn_cancel: 'Отмена',
   btn_copy: '📋 Скопировать', btn_copied: 'Скопировано ✓',
   btn_dl_anki: '💾 Экспорт пары (.txt)', btn_dl_all: '📦 Скачать все словари (.zip)',
   btn_clear_vocab: '🗑 Очистить словарь',
@@ -14,7 +14,6 @@ export const LOCALE_RU = {
   pop_alt_label: 'Варианты',
 
   ytp_vocab_title: 'Словарь и карточки (YWC)',
-  ytp_settings_title: 'Настройки переводчика субтитров (YWC)',
 
   settings_title: 'Настройки',
   tab_interface: '🎨 Внешний вид',
@@ -40,7 +39,6 @@ export const LOCALE_RU = {
   tts_google_hint: 'Естественный диктор высокой чёткости (онлайн).',
   tts_os: 'Системный синтезатор',
   tts_os_hint: 'Встроенный речевой движок устройства (офлайн).',
-  deepl_key_label: 'Ключ DeepL API (Free или Pro)',
   deepl_hint_prefix: 'Бесплатные ключи оканчиваются на ', deepl_hint_bold: ':fx',
   deepl_hint_suffix: '. Pro-тариф определяется автоматически.',
   deepl_privacy_note: 'Ключ хранится локально в хранилище браузера/менеджера и отправляется только в DeepL API.',
@@ -63,6 +61,7 @@ export const LOCALE_RU = {
   err_unavailable: 'временно пропущен (лимит или нет ключа)',
   err_ms_token: 'Сессионный токен Microsoft истёк',
   err_deepl_key: 'Ключ DeepL API не указан',
+  err_deepl_key_invalid: 'Неверный формат ключа DeepL (допустимы только латиница, цифры, дефис и суффикс :fx).',
   err_quota: 'Исчерпан суточный лимит запросов',
 
   pos_noun: 'существительное', pos_verb: 'глагол', pos_adj: 'прилагательное', pos_adv: 'наречие',
@@ -80,7 +79,6 @@ export const LOCALE_RU = {
   btn_dl_json: '💾 Бэкап (.json)', btn_import_json: '📥 Импорт (.json)',
   import_ok: 'Импортировано', import_skipped: 'пропущено', import_err: 'Некорректный JSON-файл бэкапа.',
   vocab_empty: 'В этой языковой паре пока нет слов. Нажмите на слово в субтитрах и выберите ⭐, чтобы добавить его.',
-  pair_select_title: 'Выбор языковой пары',
   card_trans_shown: '(показан перевод)', card_check_hint: '(кликните для проверки)',
   watch_moment: '▶ Смотреть фрагмент в видео ↗',
   card_subhint: 'Клавиши: Пробел — перевернуть, S — озвучить, ← / → — листать (Alt+Shift+Y — вкл/выкл)',
@@ -94,4 +92,11 @@ export const LOCALE_RU = {
   menu_settings: '⚙ Настройки перевода и субтитров',
   menu_vocab: '📒 Словарь и карточки',
   menu_toggle: '🔀 Переключить субтитры (Вкл / Выкл)',
+
+  popup_vocab_short: 'Словарь',
+  popup_open_dashboard: 'Словарь и Настройки откроются в отдельной вкладке (вы не на YouTube).',
+  popup_reload_needed: 'Обновите вкладку YouTube, чтобы активировать интерактивные субтитры.',
+  popup_reload_btn: 'Обновить вкладку YouTube',
+  popup_perms_needed: 'Выдайте разрешения для YouTube и сервисов перевода для работы расширения.',
+  popup_perms_btn: 'Выдать разрешения',
 };

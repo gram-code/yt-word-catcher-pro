@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { ZipWriter } from '../src/utils/zip-writer.js';
 import { bundleEntry } from './bundler-core.mjs';
@@ -67,7 +68,13 @@ async function packDirectoryToZip(dirPath, zipOutPath) {
   const zip = new ZipWriter();
   const files = collectFiles(dirPath).sort((a, b) => a.rel.localeCompare(b.rel));
   for (const { rel, full } of files) {
-    zip.add(rel, new Uint8Array(fs.readFileSync(full)));
+    const raw = new Uint8Array(fs.readFileSync(full));
+    const deflated = new Uint8Array(zlib.deflateRawSync(raw, { level: 9 }));
+    if (deflated.byteLength < raw.byteLength) {
+      zip.add(rel, raw, { method: 8, compressedData: deflated });
+    } else {
+      zip.add(rel, raw);
+    }
   }
   const blob = zip.toBlob();
   const buf = Buffer.from(await blob.arrayBuffer());
@@ -105,11 +112,10 @@ async function main() {
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
 
-    // Copy shared static assets (popup/options HTML & CSS, rules-tts.json, _locales, PNG icons)
+    // Copy shared static assets (popup/options HTML & CSS, _locales, PNG icons)
     fs.copyFileSync(path.join(SHARED_DIR, 'popup.html'), path.join(outDir, 'popup.html'));
     fs.copyFileSync(path.join(SHARED_DIR, 'popup.css'), path.join(outDir, 'popup.css'));
     fs.copyFileSync(path.join(SHARED_DIR, 'options.html'), path.join(outDir, 'options.html'));
-    fs.copyFileSync(path.join(SHARED_DIR, 'rules-tts.json'), path.join(outDir, 'rules-tts.json'));
     copyDirRecursive(path.join(SHARED_DIR, '_locales'), path.join(outDir, '_locales'));
     const iconsDst = path.join(outDir, 'icons');
     fs.mkdirSync(iconsDst, { recursive: true });

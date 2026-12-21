@@ -1,6 +1,6 @@
 export const LOCALE_EN = {
   btn_speak: 'Pronounce', btn_save: 'Save word', btn_settings: 'Settings',
-  btn_close: 'Close', btn_done: 'Done', btn_save_cfg: 'Save', btn_cancel: 'Cancel',
+  btn_close: 'Close', btn_save_cfg: 'Save', btn_cancel: 'Cancel',
   btn_copy: '📋 Copy', btn_copied: 'Copied ✓',
   btn_dl_anki: '💾 Anki Deck (.txt)', btn_dl_all: '📦 Export All Decks (.zip)',
   btn_clear_vocab: '🗑️ Clear vocabulary',
@@ -14,7 +14,6 @@ export const LOCALE_EN = {
   pop_alt_label: 'Synonyms',
 
   ytp_vocab_title: 'Vocabulary & Flashcards (YWC)',
-  ytp_settings_title: 'Translator Settings (YWC)',
 
   settings_title: 'Preferences',
   tab_interface: '🎨 Appearance',
@@ -40,7 +39,6 @@ export const LOCALE_EN = {
   tts_google_hint: 'High-quality natural voice streaming (online).',
   tts_os: 'System Synthesizer',
   tts_os_hint: 'Native device speech engine (instant, offline).',
-  deepl_key_label: 'DeepL API Key (Free or Pro)',
   deepl_hint_prefix: 'Free API keys end with ', deepl_hint_bold: ':fx',
   deepl_hint_suffix: '. Pro subscriptions are detected automatically.',
   deepl_privacy_note: 'Stored locally in your browser/manager storage and sent only to the DeepL API.',
@@ -63,6 +61,7 @@ export const LOCALE_EN = {
   err_unavailable: 'temporarily paused (quota or missing key)',
   err_ms_token: 'Microsoft session expired',
   err_deepl_key: 'DeepL API key is missing',
+  err_deepl_key_invalid: 'Invalid DeepL key format (ASCII letters, digits, hyphens, and optional :fx only).',
   err_quota: 'Daily request quota exceeded',
 
   pos_noun: 'noun', pos_verb: 'verb', pos_adj: 'adjective', pos_adv: 'adverb',
@@ -79,7 +78,6 @@ export const LOCALE_EN = {
   btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
   import_ok: 'Imported', import_skipped: 'skipped', import_err: 'Invalid backup JSON file.',
   vocab_empty: 'Your vocabulary is empty. Click on any subtitle word and press ⭐ to save it.',
-  pair_select_title: 'Current language pair',
   card_trans_shown: '(translation revealed)', card_check_hint: '(click to reveal translation)',
   watch_moment: '▶ Replay Video Context ↗',
   card_subhint: 'Shortcuts: Space = Flip, S = Pronounce, ← / → = Browse (Alt+Shift+Y toggles subtitles)',
@@ -93,4 +91,11 @@ export const LOCALE_EN = {
   menu_settings: '⚙ Subtitles & Translation Settings',
   menu_vocab: '📒 Vocabulary & Flashcards',
   menu_toggle: '🔀 Toggle Custom Subtitles (On / Off)',
+
+  popup_vocab_short: 'Vocabulary',
+  popup_open_dashboard: 'Vocabulary & Settings open in a dedicated tab when not on YouTube.',
+  popup_reload_needed: 'Reload this YouTube tab to activate interactive subtitles.',
+  popup_reload_btn: 'Reload YouTube tab',
+  popup_perms_needed: 'Grant YouTube & translation site permissions to enable subtitles and translation.',
+  popup_perms_btn: 'Grant permissions',
 };

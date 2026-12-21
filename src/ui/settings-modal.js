@@ -9,6 +9,7 @@ import {
 import { I18n } from '../i18n/i18n.js';
 import {
   isConfiguredDeepLKey,
+  isValidDeepLKey,
   sanitizeConfig,
   sanitizeTtsOrder,
 } from '../domain/schema.js';
@@ -28,6 +29,9 @@ export class SettingsModal extends BaseModal {
       providerOrder: [...opts.config.providerOrder],
       ttsOrder: [...opts.config.ttsOrder],
     };
+    this._hasStoredSentinel = this.draftConfig.deeplKey === DEEPL_STORED_SENTINEL;
+    this._deeplRawInput = this._hasStoredSentinel ? '' : (this.draftConfig.deeplKey || '');
+    this._deeplErrorEl = null;
     this._saved = false;
     this.render();
   }
@@ -36,21 +40,31 @@ export class SettingsModal extends BaseModal {
     const cfg = this.draftConfig;
 
     const tabs = DOM.el('div', 'ywc-settings-tabs');
+    tabs.setAttribute('role', 'tablist');
     const tabDefs = [
       { id: 'interface', label: I18n.t('tab_interface') },
       { id: 'translation', label: I18n.t('tab_translation') },
     ];
+    const tabButtons = {};
     const contents = {};
+    const activateSettingsTab = activeId => {
+      tabDefs.forEach(def => {
+        const isActive = def.id === activeId;
+        tabButtons[def.id].classList.toggle('active', isActive);
+        tabButtons[def.id].setAttribute('aria-selected', isActive ? 'true' : 'false');
+        contents[def.id].classList.toggle('active', isActive);
+      });
+    };
     tabDefs.forEach((def, i) => {
       const btn = DOM.el('button', `ywc-settings-tab ${i === 0 ? 'active' : ''}`, def.label);
+      btn.type = 'button';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
       const content = DOM.el('div', `ywc-settings-content ${i === 0 ? 'active' : ''}`);
-      btn.onclick = () => {
-        tabs.querySelectorAll('.ywc-settings-tab').forEach(t => t.classList.remove('active'));
-        Object.values(contents).forEach(c => c.classList.remove('active'));
-        btn.classList.add('active');
-        content.classList.add('active');
-      };
+      content.setAttribute('role', 'tabpanel');
+      btn.onclick = () => activateSettingsTab(def.id);
       tabs.appendChild(btn);
+      tabButtons[def.id] = btn;
       contents[def.id] = content;
     });
 
@@ -112,7 +126,7 @@ export class SettingsModal extends BaseModal {
     sFont.onchange = () => { cfg.fontFamily = sFont.value; this.opts.onPreviewOverlay?.(cfg); };
 
     const sSize = DOM.el('select', 'ywc-select ywc-font-size');
-    const sizes = [16, 18, 20, 22, 24, 26, 28, 32];
+    const sizes = [14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 42, 48, 60];
     const nearest = sizes.reduce((a, b) => Math.abs(b - cfg.fontSize) < Math.abs(a - cfg.fontSize) ? b : a);
     sizes.forEach(v => {
       const o = DOM.el('option', null, `${v}px`);
@@ -207,15 +221,21 @@ export class SettingsModal extends BaseModal {
       if (isDefault) head.append(DOM.el('span', 'ywc-badge ywc-badge-def', I18n.t('prov_default')));
       const nav = DOM.el('div', 'ywc-mini-nav');
       const up = DOM.el('button', 'ywc-mini', '▲');
-      up.title = I18n.t('prov_up'); up.disabled = i === 0;
+      up.type = 'button';
+      up.title = I18n.t('prov_up');
+      up.setAttribute('aria-label', `${nameText}: ${I18n.t('prov_up')}`);
+      up.disabled = i === 0;
       const down = DOM.el('button', 'ywc-mini', '▼');
-      down.title = I18n.t('prov_down'); down.disabled = i === total - 1;
+      down.type = 'button';
+      down.title = I18n.t('prov_down');
+      down.setAttribute('aria-label', `${nameText}: ${I18n.t('prov_down')}`);
+      down.disabled = i === total - 1;
       up.onclick = ev => { ev.stopPropagation(); onUp(); };
       down.onclick = ev => { ev.stopPropagation(); onDown(); };
       nav.append(up, down);
       head.append(nav);
       opt.append(head);
-      return opt;
+      return { opt, up, down };
     };
 
     const swapIn = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
@@ -226,10 +246,12 @@ export class SettingsModal extends BaseModal {
     secLangs.appendChild(providerListWrap);
 
     let deeplBadgeNode = null;
-    const renderProviders = () => {
+    const renderProviders = (focusTarget = null) => {
       providerListWrap.textContent = '';
       deeplBadgeNode = null;
+      this._deeplErrorEl = null;
       cfg.providerOrder = this.opts.resolveProviderOrder(cfg);
+      let btnToFocus = null;
       cfg.providerOrder.forEach((id, i) => {
         const p = this.opts.getProvider(id);
         let badgeLabel = I18n.t(p.badgeKey);
@@ -238,12 +260,15 @@ export class SettingsModal extends BaseModal {
           isConfigured = isConfiguredDeepLKey(cfg.deeplKey);
           badgeLabel = isConfigured ? I18n.t('key_connected') : I18n.t('key_needed');
         }
-        const row = makeRow(
+        const { opt: row, up, down } = makeRow(
           p.name, i, cfg.providerOrder.length,
-          () => { swapIn(cfg.providerOrder, i - 1, i); renderProviders(); },
-          () => { swapIn(cfg.providerOrder, i + 1, i); renderProviders(); },
+          () => { swapIn(cfg.providerOrder, i - 1, i); renderProviders({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },
+          () => { swapIn(cfg.providerOrder, i + 1, i); renderProviders({ id, dir: i + 1 === cfg.providerOrder.length - 1 ? 'up' : 'down' }); },
           i === 0
         );
+        if (focusTarget && focusTarget.id === id) {
+          btnToFocus = focusTarget.dir === 'up' ? up : down;
+        }
         const head = row.firstChild;
         const badge = DOM.el('span', `ywc-badge ywc-badge-status ${isConfigured ? 'ywc-badge-ok' : ''}`, badgeLabel);
         badge.title = badgeLabel;
@@ -253,46 +278,56 @@ export class SettingsModal extends BaseModal {
 
         if (p.id === 'deepl') {
           const deeplBox = DOM.el('div', 'ywc-deepl-box');
-          let hasStoredSentinel = cfg.deeplKey === DEEPL_STORED_SENTINEL;
           const inputRow = DOM.el('div', 'ywc-deepl-input-row');
           const inpKey = DOM.el('input', 'ywc-input');
           inpKey.type = 'password';
           inpKey.autocomplete = 'off';
           inpKey.spellcheck = false;
-          inpKey.placeholder = hasStoredSentinel
+          inpKey.placeholder = this._hasStoredSentinel
             ? I18n.t('deepl_saved_placeholder')
             : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-          inpKey.value = hasStoredSentinel ? '' : (cfg.deeplKey || '');
+          inpKey.value = this._deeplRawInput;
 
-          const syncBadge = () => {
-            if (!deeplBadgeNode) return;
-            const hasKey = isConfiguredDeepLKey(cfg.deeplKey);
-            const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
-            deeplBadgeNode.textContent = label;
-            deeplBadgeNode.title = label;
-            deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
+          const errEl = DOM.el('div', 'ywc-deepl-err');
+          errEl.style.display = 'none';
+          this._deeplErrorEl = errEl;
+
+          const syncKeyUi = () => {
+            const rawVal = inpKey.value.trim();
+            const hasInvalid = rawVal !== '' && !isValidDeepLKey(rawVal);
+            errEl.textContent = hasInvalid ? I18n.t('err_deepl_key_invalid') : '';
+            errEl.style.display = hasInvalid ? 'block' : 'none';
+            if (deeplBadgeNode) {
+              const hasKey = !hasInvalid && isConfiguredDeepLKey(cfg.deeplKey);
+              const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
+              deeplBadgeNode.textContent = label;
+              deeplBadgeNode.title = label;
+              deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
+            }
+            btnClearKey.style.display = (this._hasStoredSentinel || rawVal !== '') ? 'inline-flex' : 'none';
           };
 
           const btnClearKey = DOM.el('button', 'ywc-mini', '✕');
           btnClearKey.type = 'button';
           btnClearKey.title = I18n.t('btn_clear_key');
           btnClearKey.setAttribute('aria-label', I18n.t('btn_clear_key'));
-          btnClearKey.style.display = hasStoredSentinel ? 'inline-flex' : 'none';
           btnClearKey.onclick = () => {
-            hasStoredSentinel = false;
+            this._hasStoredSentinel = false;
+            this._deeplRawInput = '';
             cfg.deeplKey = '';
             inpKey.value = '';
             inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-            btnClearKey.style.display = 'none';
-            syncBadge();
+            syncKeyUi();
           };
 
           inpKey.oninput = () => {
             const val = inpKey.value.trim();
-            cfg.deeplKey = val || (hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
-            syncBadge();
+            this._deeplRawInput = inpKey.value;
+            cfg.deeplKey = val || (this._hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
+            syncKeyUi();
           };
 
+          syncKeyUi();
           inputRow.append(inpKey, btnClearKey);
 
           const linkRow = DOM.el('div', 'ywc-deepl-link-row');
@@ -304,12 +339,15 @@ export class SettingsModal extends BaseModal {
 
           linkRow.append(hintSpan, apiLink);
           const privacyNote = DOM.el('div', 'ywc-privacy-note', I18n.t('deepl_privacy_note'));
-          deeplBox.append(inputRow, linkRow, privacyNote);
+          deeplBox.append(inputRow, errEl, linkRow, privacyNote);
           row.appendChild(deeplBox);
         }
 
         providerListWrap.appendChild(row);
       });
+      if (btnToFocus && typeof btnToFocus.focus === 'function') {
+        try { btnToFocus.focus(); } catch {}
+      }
     };
     renderProviders();
 
@@ -321,21 +359,28 @@ export class SettingsModal extends BaseModal {
       google: { nameKey: 'tts_google', hintKey: 'tts_google_hint' },
       os:     { nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
     };
-    const renderTts = () => {
+    const renderTts = (focusTarget = null) => {
       ttsListWrap.textContent = '';
       cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
+      let btnToFocus = null;
       cfg.ttsOrder.forEach((id, i) => {
         if (!Object.hasOwn(TTS_CONFIG, id)) return;
         const item = TTS_CONFIG[id];
-        const row = makeRow(
+        const { opt: row, up, down } = makeRow(
           I18n.t(item.nameKey), i, cfg.ttsOrder.length,
-          () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts(); },
-          () => { swapIn(cfg.ttsOrder, i + 1, i); renderTts(); },
+          () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },
+          () => { swapIn(cfg.ttsOrder, i + 1, i); renderTts({ id, dir: i + 1 === cfg.ttsOrder.length - 1 ? 'up' : 'down' }); },
           i === 0
         );
+        if (focusTarget && focusTarget.id === id) {
+          btnToFocus = focusTarget.dir === 'up' ? up : down;
+        }
         row.append(DOM.el('div', 'ywc-desc', I18n.t(item.hintKey)));
         ttsListWrap.appendChild(row);
       });
+      if (btnToFocus && typeof btnToFocus.focus === 'function') {
+        try { btnToFocus.focus(); } catch {}
+      }
     };
     renderTts();
 
@@ -343,9 +388,20 @@ export class SettingsModal extends BaseModal {
 
     const footer = DOM.el('div', 'ywc-foot');
     const btnCancel = DOM.el('button', 'ywc-btn', I18n.t('btn_cancel'));
+    btnCancel.type = 'button';
     btnCancel.onclick = () => this.close();
     const btnSaveCfg = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_save_cfg'));
+    btnSaveCfg.type = 'button';
     btnSaveCfg.onclick = () => {
+      const trimmedInput = String(this._deeplRawInput || '').trim();
+      if (trimmedInput !== '' && !isValidDeepLKey(trimmedInput)) {
+        activateSettingsTab('translation');
+        if (this._deeplErrorEl) {
+          this._deeplErrorEl.textContent = I18n.t('err_deepl_key_invalid');
+          this._deeplErrorEl.style.display = 'block';
+        }
+        return;
+      }
       this._saved = true;
       this.opts.onSave(sanitizeConfig({ ...this.draftConfig }));
       this.close();
@@ -357,8 +413,7 @@ export class SettingsModal extends BaseModal {
 
   close(opts = {}) {
     if (this.isClosed) return;
-    const handoff = typeof opts === 'boolean' ? opts : Boolean(opts && opts.handoff);
-    if (!handoff && !this._saved) {
+    if (!this._saved) {
       this.opts.onRevertPreview?.();
     }
     super.close(opts);

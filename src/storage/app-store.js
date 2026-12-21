@@ -8,6 +8,7 @@ import {
   normalizeWordText,
   pairKey,
   sanitizeConfig,
+  sanitizeWordEntry,
   studyLangFromPair,
 } from '../domain/schema.js';
 
@@ -105,15 +106,18 @@ export class AppStore {
     return this._wordsMap;
   }
 
-  _persistPairWords(list, pair) {
-    const freshMap = { ...this.reloadWords() };
+  _persistPairWords(list, pair, baseMap = null) {
+    if (!PAIR_RE.test(pair)) return false;
+    const freshMap = { ...(baseMap || this.reloadWords()) };
     freshMap[pair] = list;
     this.adapter.writeWords(freshMap);
     this._wordsMap = freshMap;
     this._emitWords({ external: false });
+    return true;
   }
 
   toggleWord(word, tr, read, ctx, url, pair) {
+    if (!PAIR_RE.test(pair)) return false;
     const cleanWord = normalizeWordText(word).slice(0, 500);
     if (!cleanWord) return false;
     const freshMap = this.reloadWords();
@@ -136,12 +140,12 @@ export class AppStore {
       });
       saved = true;
     }
-    this._persistPairWords(list, pair);
+    this._persistPairWords(list, pair, freshMap);
     return saved;
   }
 
   enrichSavedWord(word, pair, { tr, read }) {
-    if (!this.hasWord(word, pair)) return false;
+    if (!PAIR_RE.test(pair) || !this.hasWord(word, pair)) return false;
     const freshMap = this.reloadWords();
     const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
       ? freshMap[pair].filter(x => isValidWord(x)) : [];
@@ -152,22 +156,24 @@ export class AppStore {
     let changed = false;
     if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
     if (!item.read && read) { item.read = String(read).trim().slice(0, 300); changed = true; }
-    if (changed) this._persistPairWords(list, pair);
+    if (changed) this._persistPairWords(list, pair, freshMap);
     return changed;
   }
 
   deleteWord(word, pair) {
+    if (!PAIR_RE.test(pair)) return [];
     const freshMap = this.reloadWords();
     const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
       ? freshMap[pair].filter(x => isValidWord(x)) : [];
     const lang = studyLangFromPair(pair);
     const targetKey = normalizeWordKey(word, lang);
     const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
-    this._persistPairWords(nextList, pair);
+    this._persistPairWords(nextList, pair, freshMap);
     return nextList;
   }
 
   clearWords(pair) {
+    if (!PAIR_RE.test(pair)) return;
     this._persistPairWords([], pair);
   }
 
@@ -176,18 +182,25 @@ export class AppStore {
    * from Userscript to Browser Extension) by merging non-duplicate words per pair.
    */
   importWordsBackup(rawBackup) {
-    const source = isPlainObject(rawBackup)
-      ? (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup)
-      : null;
-    if (!source) return { added: 0, skipped: 0, pairs: 0, valid: false };
+    if (!isPlainObject(rawBackup)) return { added: 0, skipped: 0, pairs: 0, valid: false };
+    const isOfficialEnvelope = rawBackup.format === 'yt-word-catcher-backup' && isPlainObject(rawBackup.words);
+    const source = isOfficialEnvelope
+      ? rawBackup.words
+      : (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup);
+
+    const validPairKeys = Object.keys(source).filter(k => PAIR_RE.test(k) && Array.isArray(source[k]));
+    if (!isOfficialEnvelope && validPairKeys.length === 0) {
+      return { added: 0, skipped: 0, pairs: 0, valid: false };
+    }
 
     const freshMap = { ...this.reloadWords() };
     let added = 0;
     let skipped = 0;
     let touchedPairs = 0;
+    const today = DOM.today();
+    const parseSafeUrl = rawUrl => DOM.parseSafeVideoUrl(rawUrl);
 
-    for (const pair of Object.keys(source)) {
-      if (!PAIR_RE.test(pair) || !Array.isArray(source[pair])) continue;
+    for (const pair of validPairKeys) {
       const lang = studyLangFromPair(pair);
       const existing = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x))
@@ -196,19 +209,12 @@ export class AppStore {
       let pairAdded = 0;
 
       for (const entry of source[pair]) {
-        if (!isValidWord(entry)) { skipped++; continue; }
-        const cleanWord = normalizeWordText(entry.w).slice(0, 500);
-        const key = normalizeWordKey(cleanWord, lang);
+        const clean = sanitizeWordEntry(entry, { parseSafeUrl, defaultDate: today });
+        if (!clean) { skipped++; continue; }
+        const key = normalizeWordKey(clean.w, lang);
         if (!key || seen.has(key)) { skipped++; continue; }
         seen.add(key);
-        existing.push({
-          w: cleanWord,
-          tr: String(entry.tr || '').trim().slice(0, 500),
-          read: String(entry.read || '').trim().slice(0, 300),
-          ctx: String(entry.ctx || '').trim().slice(0, 500),
-          url: DOM.parseSafeVideoUrl(entry.url),
-          d: typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : DOM.today(),
-        });
+        existing.push(clean);
         added++;
         pairAdded++;
       }

@@ -24,6 +24,7 @@ export class SubtitleSelectionController {
     const { signal } = this.ac;
 
     this.overlay.container.addEventListener('mousedown', e => {
+      if (e.button !== undefined && e.button !== 0) return;
       this._downCoords = { x: e.clientX, y: e.clientY };
       this.overlay.clearHighlight();
       this.onFreeze(true);
@@ -39,6 +40,7 @@ export class SubtitleSelectionController {
 
     window.addEventListener('mouseup', e => {
       if (!this._downCoords) return;
+      if (e.button !== undefined && e.button !== 0) return;
       const dist = Math.hypot(e.clientX - this._downCoords.x, e.clientY - this._downCoords.y);
       this._downCoords = null;
       const sel = window.getSelection();
@@ -51,11 +53,16 @@ export class SubtitleSelectionController {
           try { sel.removeAllRanges?.(); } catch {}
         }
         this.overlay.clearHighlight();
+        // If the user dragged off the subtitle box and released outside without selecting a word, unfreeze.
+        if (e.target && !this.overlay.box.contains(e.target)) {
+          this.onUnfreeze(true);
+        }
         return;
       }
       this.overlay.highlightSelection(sel);
       const selText = sel ? sel.toString().trim() : '';
-      if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2)) {
+      // Trigger lookup for drags, double-clicks, AND jittery 1-5px clicks that snapped onto a valid word token.
+      if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2 || !sel.isCollapsed)) {
         if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
           this._lastSelTime = Date.now();
           this.onLookup(selText);
@@ -87,6 +94,8 @@ export class SubtitleSelectionController {
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && this.isFrozen() && !this.isModalOpen()) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
         this.onUnfreeze(true);
       }
     }, { signal });

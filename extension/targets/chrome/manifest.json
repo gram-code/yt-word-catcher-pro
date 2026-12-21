@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_extName__",
-  "version": "11.0.2",
+  "version": "12.0.0",
   "description": "__MSG_extDescription__",
   "minimum_chrome_version": "109",
   "icons": {
@@ -55,14 +55,5 @@
       "run_at": "document_idle",
       "all_frames": false
     }
-  ],
-  "declarative_net_request": {
-    "rule_resources": [
-      {
-        "id": "tts_referer",
-        "enabled": true,
-        "path": "rules-tts.json"
-      }
-    ]
-  }
+  ]
 }

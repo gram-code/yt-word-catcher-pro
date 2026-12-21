@@ -10,6 +10,7 @@ export class TranslationPopup {
     this.currentTranslationText = '';
     this.isCopying = false;
     this.copyTimeout = null;
+    this._copyGen = 0;
     this.initUI();
   }
 
@@ -26,12 +27,17 @@ export class TranslationPopup {
     const head = DOM.el('div', 'ywc-head');
     this.srcEl = DOM.el('div', 'ywc-src');
     this.btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+    this.btnSpeak.type = 'button';
     this.btnSave = DOM.el('button', 'ywc-btn', '⭐');
+    this.btnSave.type = 'button';
     this.btnClose = DOM.el('button', 'ywc-btn', '❌');
+    this.btnClose.type = 'button';
     head.append(this.srcEl, this.btnSpeak, this.btnSave, this.btnClose);
 
     this.readEl = DOM.el('div', 'ywc-read');
     this.trEl = DOM.el('div', 'ywc-tr');
+    this.trEl.tabIndex = 0;
+    this.trEl.setAttribute('role', 'button');
     this.altEl = DOM.el('div', 'ywc-dict-row');
     this.dictEl = DOM.el('div', 'ywc-dict');
     const foot = DOM.el('div', 'ywc-foot');
@@ -40,43 +46,52 @@ export class TranslationPopup {
 
     this.node.append(head, this.readEl, this.trEl, this.altEl, this.dictEl, foot);
 
-    ['pointerdown', 'mousedown'].forEach(t => {
+    ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach(t => {
       this.node.addEventListener(t, e => e.stopPropagation());
     });
+    this.node.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
 
     this.btnSpeak.onclick = () => this.callbacks.onSpeak();
     this.btnSave.onclick = () => this.callbacks.onToggleSave();
     this.btnClose.onclick = () => this.callbacks.onClose();
 
-    this.trEl.onclick = async () => {
+    const copyTranslation = async () => {
       if (!this.currentTranslationText || this.isCopying) return;
+      const gen = ++this._copyGen;
+      const textToCopy = this.currentTranslationText;
       this.isCopying = true;
       let copied = false;
       try {
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          await navigator.clipboard.writeText(this.currentTranslationText);
+          await navigator.clipboard.writeText(textToCopy);
           copied = true;
         }
       } catch {}
+      if (gen !== this._copyGen) return;
       if (!copied) {
         try {
           const tmp = DOM.el('textarea');
-          tmp.value = this.currentTranslationText;
+          tmp.value = textToCopy;
           tmp.setAttribute('readonly', '');
           tmp.style.position = 'fixed';
           tmp.style.opacity = '0';
           tmp.style.pointerEvents = 'none';
-          document.body.appendChild(tmp);
-          tmp.focus();
-          tmp.select();
-          copied = Boolean(document.execCommand && document.execCommand('copy'));
-          tmp.remove();
+          const mountTarget = (typeof document !== 'undefined' && (document.fullscreenElement || document.body)) || null;
+          if (mountTarget) {
+            mountTarget.appendChild(tmp);
+            tmp.focus();
+            tmp.select();
+            copied = Boolean(document.execCommand && document.execCommand('copy'));
+            tmp.remove();
+          }
         } catch {}
       }
+      if (gen !== this._copyGen) return;
       if (copied) {
         this.trEl.textContent = I18n.t('pop_copied');
         clearTimeout(this.copyTimeout);
         this.copyTimeout = setTimeout(() => {
+          if (gen !== this._copyGen) return;
           this.trEl.textContent = this.currentTranslationText;
           this.isCopying = false;
         }, 1000);
@@ -84,6 +99,14 @@ export class TranslationPopup {
         this.isCopying = false;
       }
     };
+    this.trEl.onclick = copyTranslation;
+    this.trEl.addEventListener('keydown', e => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        copyTranslation();
+      }
+    });
 
     this.updateLocalization();
   }
@@ -98,7 +121,12 @@ export class TranslationPopup {
     this.trEl.title = I18n.t('pop_copy_hint');
   }
 
-  resetCopyState() { clearTimeout(this.copyTimeout); this.isCopying = false; }
+  resetCopyState() {
+    this._copyGen++;
+    clearTimeout(this.copyTimeout);
+    this.copyTimeout = null;
+    this.isCopying = false;
+  }
 
   showLoading(text) {
     this.resetCopyState();
@@ -166,7 +194,7 @@ export class TranslationPopup {
     this.trEl.textContent = I18n.t('pop_failed');
     this.dictEl.style.display = 'block';
     this.dictEl.textContent = '';
-    message.split('\n').forEach(msg => {
+    String(message || '').split('\n').filter(Boolean).forEach(msg => {
       const row = DOM.el('div', 'ywc-dict-row', msg);
       row.style.color = 'var(--ywc-err)';
       this.dictEl.appendChild(row);

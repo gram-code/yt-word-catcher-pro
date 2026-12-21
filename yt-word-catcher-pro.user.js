@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        11.0.2
+// @version        12.0.0
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -103,6 +103,7 @@
     WORDS: 'ywc_words_v7',
     WORDS_TS: 'ywc_words_ts_v1',
     CONFIG: 'ywc_config_v7',
+    DEEPL_KEY: 'ywc_deepl_key_v1',
     CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
     LEGACY_WORDS: 'ywc_words_v5',
     LEGACY_CONFIG: 'ywc_config_v5',
@@ -118,6 +119,16 @@
     'api-free.deepl.com',
     'api.deepl.com',
   ];
+
+  const ALLOWED_API_PATHS = {
+    'translate.googleapis.com': ['/translate_a/single'],
+    'translate.google.com': ['/translate_tts'],
+    'edge.microsoft.com': ['/translate/auth'],
+    'api-edge.cognitive.microsofttranslator.com': ['/translate'],
+    'api.mymemory.translated.net': ['/get'],
+    'api-free.deepl.com': ['/v2/translate'],
+    'api.deepl.com': ['/v2/translate'],
+  };
 
   const CAPTION_JUNK = [
     /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
@@ -207,7 +218,7 @@
 
   const LOCALE_EN = {
     btn_speak: 'Pronounce', btn_save: 'Save word', btn_settings: 'Settings',
-    btn_close: 'Close', btn_done: 'Done', btn_save_cfg: 'Save', btn_cancel: 'Cancel',
+    btn_close: 'Close', btn_save_cfg: 'Save', btn_cancel: 'Cancel',
     btn_copy: '📋 Copy', btn_copied: 'Copied ✓',
     btn_dl_anki: '💾 Anki Deck (.txt)', btn_dl_all: '📦 Export All Decks (.zip)',
     btn_clear_vocab: '🗑️ Clear vocabulary',
@@ -221,7 +232,6 @@
     pop_alt_label: 'Synonyms',
 
     ytp_vocab_title: 'Vocabulary & Flashcards (YWC)',
-    ytp_settings_title: 'Translator Settings (YWC)',
 
     settings_title: 'Preferences',
     tab_interface: '🎨 Appearance',
@@ -247,7 +257,6 @@
     tts_google_hint: 'High-quality natural voice streaming (online).',
     tts_os: 'System Synthesizer',
     tts_os_hint: 'Native device speech engine (instant, offline).',
-    deepl_key_label: 'DeepL API Key (Free or Pro)',
     deepl_hint_prefix: 'Free API keys end with ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro subscriptions are detected automatically.',
     deepl_privacy_note: 'Stored locally in your browser/manager storage and sent only to the DeepL API.',
@@ -270,6 +279,7 @@
     err_unavailable: 'temporarily paused (quota or missing key)',
     err_ms_token: 'Microsoft session expired',
     err_deepl_key: 'DeepL API key is missing',
+    err_deepl_key_invalid: 'Invalid DeepL key format (ASCII letters, digits, hyphens, and optional :fx only).',
     err_quota: 'Daily request quota exceeded',
 
     pos_noun: 'noun', pos_verb: 'verb', pos_adj: 'adjective', pos_adv: 'adverb',
@@ -286,7 +296,6 @@
     btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
     import_ok: 'Imported', import_skipped: 'skipped', import_err: 'Invalid backup JSON file.',
     vocab_empty: 'Your vocabulary is empty. Click on any subtitle word and press ⭐ to save it.',
-    pair_select_title: 'Current language pair',
     card_trans_shown: '(translation revealed)', card_check_hint: '(click to reveal translation)',
     watch_moment: '▶ Replay Video Context ↗',
     card_subhint: 'Shortcuts: Space = Flip, S = Pronounce, ← / → = Browse (Alt+Shift+Y toggles subtitles)',
@@ -300,13 +309,20 @@
     menu_settings: '⚙ Subtitles & Translation Settings',
     menu_vocab: '📒 Vocabulary & Flashcards',
     menu_toggle: '🔀 Toggle Custom Subtitles (On / Off)',
+
+    popup_vocab_short: 'Vocabulary',
+    popup_open_dashboard: 'Vocabulary & Settings open in a dedicated tab when not on YouTube.',
+    popup_reload_needed: 'Reload this YouTube tab to activate interactive subtitles.',
+    popup_reload_btn: 'Reload YouTube tab',
+    popup_perms_needed: 'Grant YouTube & translation site permissions to enable subtitles and translation.',
+    popup_perms_btn: 'Grant permissions',
   };
 
   // --- src/i18n/ru.js ---
 
   const LOCALE_RU = {
     btn_speak: 'Озвучить', btn_save: 'Сохранить слово', btn_settings: 'Настройки',
-    btn_close: 'Закрыть', btn_done: 'Готово', btn_save_cfg: 'Сохранить', btn_cancel: 'Отмена',
+    btn_close: 'Закрыть', btn_save_cfg: 'Сохранить', btn_cancel: 'Отмена',
     btn_copy: '📋 Скопировать', btn_copied: 'Скопировано ✓',
     btn_dl_anki: '💾 Экспорт пары (.txt)', btn_dl_all: '📦 Скачать все словари (.zip)',
     btn_clear_vocab: '🗑 Очистить словарь',
@@ -320,7 +336,6 @@
     pop_alt_label: 'Варианты',
 
     ytp_vocab_title: 'Словарь и карточки (YWC)',
-    ytp_settings_title: 'Настройки переводчика субтитров (YWC)',
 
     settings_title: 'Настройки',
     tab_interface: '🎨 Внешний вид',
@@ -346,7 +361,6 @@
     tts_google_hint: 'Естественный диктор высокой чёткости (онлайн).',
     tts_os: 'Системный синтезатор',
     tts_os_hint: 'Встроенный речевой движок устройства (офлайн).',
-    deepl_key_label: 'Ключ DeepL API (Free или Pro)',
     deepl_hint_prefix: 'Бесплатные ключи оканчиваются на ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro-тариф определяется автоматически.',
     deepl_privacy_note: 'Ключ хранится локально в хранилище браузера/менеджера и отправляется только в DeepL API.',
@@ -369,6 +383,7 @@
     err_unavailable: 'временно пропущен (лимит или нет ключа)',
     err_ms_token: 'Сессионный токен Microsoft истёк',
     err_deepl_key: 'Ключ DeepL API не указан',
+    err_deepl_key_invalid: 'Неверный формат ключа DeepL (допустимы только латиница, цифры, дефис и суффикс :fx).',
     err_quota: 'Исчерпан суточный лимит запросов',
 
     pos_noun: 'существительное', pos_verb: 'глагол', pos_adj: 'прилагательное', pos_adv: 'наречие',
@@ -386,7 +401,6 @@
     btn_dl_json: '💾 Бэкап (.json)', btn_import_json: '📥 Импорт (.json)',
     import_ok: 'Импортировано', import_skipped: 'пропущено', import_err: 'Некорректный JSON-файл бэкапа.',
     vocab_empty: 'В этой языковой паре пока нет слов. Нажмите на слово в субтитрах и выберите ⭐, чтобы добавить его.',
-    pair_select_title: 'Выбор языковой пары',
     card_trans_shown: '(показан перевод)', card_check_hint: '(кликните для проверки)',
     watch_moment: '▶ Смотреть фрагмент в видео ↗',
     card_subhint: 'Клавиши: Пробел — перевернуть, S — озвучить, ← / → — листать (Alt+Shift+Y — вкл/выкл)',
@@ -400,13 +414,20 @@
     menu_settings: '⚙ Настройки перевода и субтитров',
     menu_vocab: '📒 Словарь и карточки',
     menu_toggle: '🔀 Переключить субтитры (Вкл / Выкл)',
+
+    popup_vocab_short: 'Словарь',
+    popup_open_dashboard: 'Словарь и Настройки откроются в отдельной вкладке (вы не на YouTube).',
+    popup_reload_needed: 'Обновите вкладку YouTube, чтобы активировать интерактивные субтитры.',
+    popup_reload_btn: 'Обновить вкладку YouTube',
+    popup_perms_needed: 'Выдайте разрешения для YouTube и сервисов перевода для работы расширения.',
+    popup_perms_btn: 'Выдать разрешения',
   };
 
   // --- src/i18n/es.js ---
 
   const LOCALE_ES = {
     btn_speak: 'Pronunciar', btn_save: 'Guardar palabra', btn_settings: 'Ajustes',
-    btn_close: 'Cerrar', btn_done: 'Listo', btn_save_cfg: 'Guardar', btn_cancel: 'Cancelar',
+    btn_close: 'Cerrar', btn_save_cfg: 'Guardar', btn_cancel: 'Cancelar',
     btn_copy: '📋 Copiar', btn_copied: 'Copiado ✓',
     btn_dl_anki: '💾 Mazo Anki (.txt)', btn_dl_all: '📦 Exportar todo (.zip)',
     btn_clear_vocab: '🗑️ Vaciar mazo',
@@ -420,7 +441,6 @@
     pop_alt_label: 'Sinónimos',
 
     ytp_vocab_title: 'Vocabulario y tarjetas (YWC)',
-    ytp_settings_title: 'Configuración del traductor (YWC)',
 
     settings_title: 'Configuración',
     tab_interface: '🎨 Aspecto visual',
@@ -446,7 +466,6 @@
     tts_google_hint: 'Pronunciación fluida y natural (en línea).',
     tts_os: 'Voz del sistema',
     tts_os_hint: 'Sintetizador integrado del dispositivo (offline).',
-    deepl_key_label: 'Clave API de DeepL (Free o Pro)',
     deepl_hint_prefix: 'Las claves Free terminan en ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Las cuentas Pro se detectan automáticamente.',
     deepl_privacy_note: 'Se guarda localmente en el navegador o gestor de scripts y se envía únicamente a la API de DeepL.',
@@ -469,6 +488,7 @@
     err_unavailable: 'temporalmente en pausa (límite o sin clave)',
     err_ms_token: 'Sesión de Microsoft caducada',
     err_deepl_key: 'Falta la clave API de DeepL',
+    err_deepl_key_invalid: 'Formato de clave DeepL no válido (solo letras ASCII, dígitos, guiones y :fx opcional).',
     err_quota: 'Límite de solicitudes alcanzado',
 
     pos_noun: 'sustantivo', pos_verb: 'verbo', pos_adj: 'adjetivo', pos_adv: 'adverbio',
@@ -485,7 +505,6 @@
     btn_dl_json: '💾 Copia (.json)', btn_import_json: '📥 Importar (.json)',
     import_ok: 'Importadas', import_skipped: 'omitidas', import_err: 'Archivo JSON de respaldo no válido.',
     vocab_empty: 'No hay palabras en este par de idiomas. Haz clic en una palabra y pulsa ⭐ para añadirla.',
-    pair_select_title: 'Par lingüístico actual',
     card_trans_shown: '(traducción visible)', card_check_hint: '(clic para comprobar)',
     watch_moment: '▶ Ver contexto en el video ↗',
     card_subhint: 'Atajos: Espacio = Voltear, S = Escuchar, ← / → = Navegar (Alt+Shift+Y alterna subtítulos)',
@@ -499,13 +518,20 @@
     menu_settings: '⚙ Configuración de subtítulos',
     menu_vocab: '📒 Vocabulario y tarjetas',
     menu_toggle: '🔀 Activar / desactivar subtítulos',
+
+    popup_vocab_short: 'Vocabulario',
+    popup_open_dashboard: 'Vocabulario y Ajustes se abrirán en una pestaña dedicada.',
+    popup_reload_needed: 'Recarga esta pestaña de YouTube para activar los subtítulos interactivos.',
+    popup_reload_btn: 'Recargar pestaña de YouTube',
+    popup_perms_needed: 'Concede permisos de sitio para YouTube y traductores para activar la extensión.',
+    popup_perms_btn: 'Conceder permisos',
   };
 
   // --- src/i18n/de.js ---
 
   const LOCALE_DE = {
     btn_speak: 'Anhören', btn_save: 'Wort merken', btn_settings: 'Einstellungen',
-    btn_close: 'Schließen', btn_done: 'Fertig', btn_save_cfg: 'Speichern', btn_cancel: 'Abbrechen',
+    btn_close: 'Schließen', btn_save_cfg: 'Speichern', btn_cancel: 'Abbrechen',
     btn_copy: '📋 Kopieren', btn_copied: 'Kopiert ✓',
     btn_dl_anki: '💾 Anki-Deck (.txt)', btn_dl_all: '📦 Alle Decks (.zip)',
     btn_clear_vocab: '🗑️ Vokabeln löschen',
@@ -519,7 +545,6 @@
     pop_alt_label: 'Synonyme',
 
     ytp_vocab_title: 'Wortschatz & Karteikarten (YWC)',
-    ytp_settings_title: 'Untertitel-Einstellungen (YWC)',
 
     settings_title: 'Einstellungen',
     tab_interface: '🎨 Erscheinungsbild',
@@ -545,7 +570,6 @@
     tts_google_hint: 'Natürliche und flüssige Online-Aussprache.',
     tts_os: 'Systemstimme',
     tts_os_hint: 'Lokale Sprachausgabe des Geräts (offline verfügbar).',
-    deepl_key_label: 'DeepL API-Schlüssel (Free oder Pro)',
     deepl_hint_prefix: 'Kostenlose Schlüssel enden auf ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Pro-Abonnements werden automatisch erkannt.',
     deepl_privacy_note: 'Wird lokal im Browser-/Skriptspeicher gesichert und ausschließlich an die DeepL API gesendet.',
@@ -568,6 +592,7 @@
     err_unavailable: 'vorübergehend pausiert (Limit oder Key fehlt)',
     err_ms_token: 'Microsoft-Sitzung abgelaufen',
     err_deepl_key: 'DeepL-Schlüssel ist nicht hinterlegt',
+    err_deepl_key_invalid: 'Ungültiges DeepL-Schlüsselformat (nur ASCII-Buchstaben, Ziffern, Bindestriche und optional :fx).',
     err_quota: 'Tageskontingent erschöpft',
 
     pos_noun: 'Substantiv', pos_verb: 'Verb', pos_adj: 'Adjektiv', pos_adv: 'Adverb',
@@ -584,7 +609,6 @@
     btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
     import_ok: 'Importiert', import_skipped: 'übersprungen', import_err: 'Ungültige JSON-Backup-Datei.',
     vocab_empty: 'Für dieses Sprachenpaar sind noch keine Vokabeln gespeichert. Klicke auf ein Wort und drücke ⭐.',
-    pair_select_title: 'Aktuelles Sprachenpaar',
     card_trans_shown: '(Übersetzung aufgedeckt)', card_check_hint: '(Klicken zum Aufdecken)',
     watch_moment: '▶ Szene im Video ansehen ↗',
     card_subhint: 'Tasten: Leertaste = Umdrehen, S = Anhören, ← / → = Wechseln (Alt+Shift+Y schaltet um)',
@@ -598,13 +622,20 @@
     menu_settings: '⚙ Untertitel & Übersetzung',
     menu_vocab: '📒 Wortschatz & Karteikarten',
     menu_toggle: '🔀 Untertitel umschalten (Ein / Aus)',
+
+    popup_vocab_short: 'Wortschatz',
+    popup_open_dashboard: 'Wortschatz und Einstellungen öffnen sich in einem eigenen Tab.',
+    popup_reload_needed: 'Lade diesen YouTube-Tab neu, um interaktive Untertitel zu aktivieren.',
+    popup_reload_btn: 'YouTube-Tab neu laden',
+    popup_perms_needed: 'Erteile Website-Berechtigungen für YouTube und Übersetzer.',
+    popup_perms_btn: 'Berechtigungen erteilen',
   };
 
   // --- src/i18n/fr.js ---
 
   const LOCALE_FR = {
     btn_speak: 'Écouter', btn_save: 'Enregistrer le mot', btn_settings: 'Paramètres',
-    btn_close: 'Fermer', btn_done: 'Terminé', btn_save_cfg: 'Enregistrer', btn_cancel: 'Annuler',
+    btn_close: 'Fermer', btn_save_cfg: 'Enregistrer', btn_cancel: 'Annuler',
     btn_copy: '📋 Copier', btn_copied: 'Copié ✓',
     btn_dl_anki: '💾 Paquet Anki (.txt)', btn_dl_all: '📦 Tout exporter (.zip)',
     btn_clear_vocab: '🗑️ Vider le lexique',
@@ -618,7 +649,6 @@
     pop_alt_label: 'Synonymes',
 
     ytp_vocab_title: 'Vocabulaire & Cartes (YWC)',
-    ytp_settings_title: 'Paramètres du traducteur (YWC)',
 
     settings_title: 'Paramètres',
     tab_interface: '🎨 Apparence',
@@ -644,7 +674,6 @@
     tts_google_hint: 'Prononciation fluide et naturelle (en ligne).',
     tts_os: 'Synthèse vocale système',
     tts_os_hint: 'Moteur vocal natif de l\'appareil (hors-ligne).',
-    deepl_key_label: 'Clé API DeepL (Free ou Pro)',
     deepl_hint_prefix: 'Les clés gratuites se terminent par ', deepl_hint_bold: ':fx',
     deepl_hint_suffix: '. Les abonnements Pro sont détectés automatiquement.',
     deepl_privacy_note: 'Stockée localement dans votre navigateur/gestionnaire et envoyée uniquement à l\'API DeepL.',
@@ -667,6 +696,7 @@
     err_unavailable: 'temporairement suspendu (quota ou clé absente)',
     err_ms_token: 'Jeton de session Microsoft expiré',
     err_deepl_key: 'Clé API DeepL manquante',
+    err_deepl_key_invalid: 'Format de clé DeepL invalide (lettres ASCII, chiffres, tirets et :fx facultatif uniquement).',
     err_quota: 'Quota quotidien atteint',
 
     pos_noun: 'nom', pos_verb: 'verbe', pos_adj: 'adjectif', pos_adv: 'adverbe',
@@ -683,7 +713,6 @@
     btn_dl_json: '💾 Sauvegarde (.json)', btn_import_json: '📥 Importer (.json)',
     import_ok: 'Importés', import_skipped: 'ignorés', import_err: 'Fichier de sauvegarde JSON invalide.',
     vocab_empty: 'Aucun mot dans cette paire de langues. Cliquez sur un mot dans les sous-titres et appuyez sur ⭐.',
-    pair_select_title: 'Paire de langues actuelle',
     card_trans_shown: '(traduction visible)', card_check_hint: '(cliquer pour vérifier)',
     watch_moment: '▶ Revoir la scène en vidéo ↗',
     card_subhint: 'Raccourcis : Espace = Retourner, S = Écouter, ← / → = Parcourir (Alt+Shift+Y active/désactive)',
@@ -697,6 +726,13 @@
     menu_settings: '⚙ Paramètres de traduction',
     menu_vocab: '📒 Vocabulaire & Cartes',
     menu_toggle: '🔀 Activer / désactiver les sous-titres',
+
+    popup_vocab_short: 'Vocabulaire',
+    popup_open_dashboard: 'Le Vocabulaire et les Paramètres s\'ouvrent dans un onglet dédié.',
+    popup_reload_needed: 'Rechargez cet onglet YouTube pour activer les sous-titres interactifs.',
+    popup_reload_btn: 'Recharger l\'onglet YouTube',
+    popup_perms_needed: 'Accordez les autorisations pour YouTube et les services de traduction.',
+    popup_perms_btn: 'Accorder les autorisations',
   };
 
   // --- src/i18n/i18n.js ---
@@ -877,6 +913,7 @@
     if (!Array.isArray(stored.providerOrder)) {
       stored.providerOrder = buildProviderOrder(stored.primary);
     }
+    delete stored.primary;
     if (stored.ttsProvider !== undefined) {
       stored.ttsOrder = stored.ttsProvider === 'os' ? ['os', 'google'] : ['google', 'os'];
       delete stored.ttsProvider;
@@ -908,37 +945,42 @@
   }
 
   function sanitizeConfig(input) {
-    const cfg = { ...DEFAULT_CONFIG, ...(isPlainObject(input) ? input : {}) };
+    const src = isPlainObject(input) ? input : {};
     const num = (v, min, max, dflt) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
     };
 
-    cfg.enabled = typeof cfg.enabled === 'boolean' ? cfg.enabled : DEFAULT_CONFIG.enabled;
-    cfg.fontSize = num(cfg.fontSize, 14, 60, DEFAULT_CONFIG.fontSize);
-    cfg.bgOpacity = num(cfg.bgOpacity, 0, 100, DEFAULT_CONFIG.bgOpacity);
-    cfg.bottomOffset = num(cfg.bottomOffset, 0, 400, DEFAULT_CONFIG.bottomOffset);
+    // Construct strictly from known schema keys so unknown/untrusted properties are dropped.
+    const cfg = {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
+      studyLang: Object.hasOwn(LANGUAGES, src.studyLang) ? src.studyLang : DEFAULT_CONFIG.studyLang,
+      nativeLang: Object.hasOwn(LANGUAGES, src.nativeLang) ? src.nativeLang : DEFAULT_CONFIG.nativeLang,
+      uiLang: UI_LANGS.includes(src.uiLang) ? src.uiLang : DEFAULT_CONFIG.uiLang,
+      theme: Object.hasOwn(THEMES, src.theme) ? src.theme : DEFAULT_CONFIG.theme,
+      ttsOrder: sanitizeTtsOrder(src.ttsOrder),
+      providerOrder: [...DEFAULT_CONFIG.providerOrder],
+      fontSize: num(src.fontSize, 14, 60, DEFAULT_CONFIG.fontSize),
+      fontFamily: (typeof src.fontFamily === 'string' && FONT_ALLOWLIST.has(src.fontFamily))
+        ? src.fontFamily
+        : DEFAULT_CONFIG.fontFamily,
+      bgOpacity: num(src.bgOpacity, 0, 100, DEFAULT_CONFIG.bgOpacity),
+      deeplKey: '',
+      bottomOffset: num(src.bottomOffset, 0, 400, DEFAULT_CONFIG.bottomOffset),
+      _updatedAt: readTimestamp(src._updatedAt),
+    };
 
-    if (typeof cfg.fontFamily !== 'string' || !FONT_ALLOWLIST.has(cfg.fontFamily)) {
-      cfg.fontFamily = DEFAULT_CONFIG.fontFamily;
-    }
-
-    if (!UI_LANGS.includes(cfg.uiLang)) cfg.uiLang = 'en';
-    if (!Object.hasOwn(LANGUAGES, cfg.studyLang)) cfg.studyLang = 'en';
-    if (!Object.hasOwn(LANGUAGES, cfg.nativeLang)) cfg.nativeLang = 'en';
     if (cfg.studyLang === cfg.nativeLang) {
       cfg.studyLang = cfg.nativeLang === 'en' ? 'es' : 'en';
     }
 
-    const rawKey = typeof cfg.deeplKey === 'string' ? cfg.deeplKey.trim() : '';
+    const rawKey = typeof src.deeplKey === 'string' ? src.deeplKey.trim() : '';
     cfg.deeplKey = isConfiguredDeepLKey(rawKey) ? rawKey : '';
 
     const knownProviders = DEFAULT_CONFIG.providerOrder;
-    if (!Array.isArray(cfg.providerOrder)) {
-      cfg.providerOrder = [...knownProviders];
-    } else {
+    if (Array.isArray(src.providerOrder)) {
       const seen = new Set();
-      cfg.providerOrder = cfg.providerOrder.filter(id => {
+      cfg.providerOrder = src.providerOrder.filter(id => {
         if (typeof id !== 'string' || !knownProviders.includes(id) || seen.has(id)) return false;
         seen.add(id);
         return true;
@@ -948,10 +990,44 @@
       });
     }
 
-    if (!Object.hasOwn(THEMES, cfg.theme)) cfg.theme = DEFAULT_CONFIG.theme;
-    cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
-    cfg._updatedAt = readTimestamp(cfg._updatedAt);
     return cfg;
+  }
+
+  function sanitizeWordEntry(entry, { parseSafeUrl, defaultDate = '' } = {}) {
+    if (!isValidWord(entry)) return null;
+    const cleanWord = normalizeWordText(entry.w).slice(0, 500);
+    if (!cleanWord) return null;
+    const url = typeof parseSafeUrl === 'function' ? parseSafeUrl(entry.url) : '';
+    const d = typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : defaultDate;
+    return {
+      w: cleanWord,
+      tr: String(entry.tr || '').trim().slice(0, 500),
+      read: String(entry.read || '').trim().slice(0, 300),
+      ctx: String(entry.ctx || '').trim().slice(0, 500),
+      url,
+      d,
+    };
+  }
+
+  function sanitizeWordsMap(rawMap, { parseSafeUrl, defaultDate = '' } = {}) {
+    if (!isPlainObject(rawMap)) return {};
+    const out = {};
+    for (const pair of Object.keys(rawMap)) {
+      if (!PAIR_RE.test(pair) || !Array.isArray(rawMap[pair])) continue;
+      const lang = studyLangFromPair(pair);
+      const seen = new Set();
+      const list = [];
+      for (const entry of rawMap[pair]) {
+        const clean = sanitizeWordEntry(entry, { parseSafeUrl, defaultDate });
+        if (!clean) continue;
+        const key = normalizeWordKey(clean.w, lang);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        list.push(clean);
+      }
+      out[pair] = list;
+    }
+    return out;
   }
 
   function stripConfigSecrets(cfg) {
@@ -1024,29 +1100,60 @@
       this.token = { val: '', exp: 0 };
     }
 
-    async translate(text, cfg, signal) {
-      if (Date.now() > this.token.exp) {
-        const authRes = await this.http.request({ method: 'GET', url: 'https://edge.microsoft.com/translate/auth' }, signal);
-        const auth = authRes.responseText.trim();
-        if (!auth) throw new Error(this.t('err_ms_token'));
-        this.token = { val: auth, exp: Date.now() + 8 * 60 * 1000 };
+    async _fetchToken(signal) {
+      const authRes = await this.http.request({ method: 'GET', url: 'https://edge.microsoft.com/translate/auth' }, signal);
+      const auth = String(authRes.responseText || '').trim();
+      // Reject empty, whitespace/CRLF-bearing, or HTML error responses before caching as a Bearer token.
+      if (!auth || auth.length > 4096 || !/^[A-Za-z0-9._~+/=-]+$/.test(auth)) {
+        throw new Error(this.t('err_ms_token'));
       }
+      this.token = { val: auth, exp: Date.now() + 8 * 60 * 1000 };
+      return auth;
+    }
+
+    async translate(text, cfg, signal) {
       const mapLang = code => (code === 'zh' ? 'zh-Hans' : code);
       const from = encodeURIComponent(mapLang(cfg.studyLang));
       const to = encodeURIComponent(mapLang(cfg.nativeLang));
+      const url = `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`;
+      const body = JSON.stringify([{ Text: text }]);
+
+      let usedCached = Boolean(this.token.val) && Date.now() <= this.token.exp;
+      if (!usedCached) {
+        await this._fetchToken(signal);
+      }
+
+      const doRequest = () => this.http.request({
+        method: 'POST',
+        url,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token.val}` },
+        data: body,
+      }, signal);
+
       let res;
       try {
-        res = await this.http.request({
-          method: 'POST',
-          url: `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`,
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token.val}` },
-          data: JSON.stringify([{ Text: text }]),
-        }, signal);
+        res = await doRequest();
       } catch (err) {
-        if (err && (err.status === 401 || err.status === 403)) {
+        const isAuthErr = Boolean(err && (err.status === 400 || err.status === 401 || err.status === 403));
+        if (isAuthErr) {
           this.token = { val: '', exp: 0 };
+          // Retry once with a fresh token if the failure happened on a previously cached token.
+          if (usedCached && (err.status === 401 || err.status === 403)) {
+            await this._fetchToken(signal);
+            try {
+              res = await doRequest();
+            } catch (retryErr) {
+              if (retryErr && (retryErr.status === 400 || retryErr.status === 401 || retryErr.status === 403)) {
+                this.token = { val: '', exp: 0 };
+              }
+              throw retryErr;
+            }
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
         }
-        throw err;
       }
       const data = JSON.parse(res.responseText);
       return { main: (data[0]?.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
@@ -1103,8 +1210,8 @@
         url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
       }, signal);
       const data = JSON.parse(res.responseText);
-      // MyMemory may return HTTP 200 with a non-200 responseStatus on errors.
-      if (data.responseStatus && data.responseStatus !== 200) {
+      // MyMemory may return HTTP 200 with a non-200 numeric or string responseStatus on errors.
+      if (data.responseStatus !== undefined && data.responseStatus !== null && Number(data.responseStatus) !== 200) {
         throw new Error(data.responseDetails || this.t('err_empty'));
       }
       const out = String(data.responseData?.translatedText || '').trim();
@@ -1128,6 +1235,12 @@
 
     getProvider(id) {
       return Object.hasOwn(this.providers, id) ? this.providers[id] : this.providers.google;
+    }
+
+    resetProviderCooldown(id) {
+      if (Object.hasOwn(this.providers, id)) {
+        this.providers[id].resetCooldown();
+      }
     }
 
     resolveOrder(cfg) {
@@ -1203,6 +1316,7 @@
       this.currentAudio = null;
       this.activeReqId = 0;
       this._fetchAc = null;
+      this._revokeTimers = new Set();
     }
 
     stop() {
@@ -1220,12 +1334,25 @@
 
     clearCache() {
       this.stop();
+      for (const timer of this._revokeTimers) {
+        clearTimeout(timer);
+      }
+      this._revokeTimers.clear();
       for (const url of this.cache.values()) {
         if (url) {
           try { URL.revokeObjectURL(url); } catch {}
         }
       }
       this.cache.clear();
+    }
+
+    _scheduleRevoke(url) {
+      if (!url) return;
+      const timer = setTimeout(() => {
+        this._revokeTimers.delete(timer);
+        try { URL.revokeObjectURL(url); } catch {}
+      }, 5000);
+      this._revokeTimers.add(timer);
     }
 
     async speak(text, lang, order) {
@@ -1238,36 +1365,46 @@
       const ac = new AbortController();
       this._fetchAc = ac;
 
-      for (const m of seq) {
-        if (reqId !== this.activeReqId) return;
-        if (m === 'os') { this.speakOs(clean, lang); return; }
-        if (this.cache.has(key)) {
-          if (await this.playUrl(this.cache.get(key), reqId)) return;
+      try {
+        for (const m of seq) {
           if (reqId !== this.activeReqId) return;
-        }
-        if (clean.length <= 200) {
-          try {
-            const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
+          if (m === 'os') {
+            if (this.speakOs(clean, lang)) return;
+            continue;
+          }
+          if (this.cache.has(key)) {
+            if (await this.playUrl(this.cache.get(key), reqId)) return;
             if (reqId !== this.activeReqId) return;
-            const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
-            this.remember(key, url);
-            if (await this.playUrl(url, reqId)) return;
-          } catch {}
+            continue;
+          }
+          if (clean.length <= 200) {
+            try {
+              const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
+              if (reqId !== this.activeReqId) return;
+              const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+              this.remember(key, url);
+              if (await this.playUrl(url, reqId)) return;
+            } catch {}
+          }
         }
+        if (reqId === this.activeReqId && !seq.includes('os')) {
+          this.speakOs(clean, lang);
+        }
+      } finally {
+        if (this._fetchAc === ac) this._fetchAc = null;
       }
-      if (reqId === this.activeReqId) this.speakOs(clean, lang);
     }
 
     remember(key, url) {
       if (this.cache.has(key)) {
         const oldUrl = this.cache.get(key);
-        if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 5000);
+        this._scheduleRevoke(oldUrl);
       }
       if (this.cache.size >= this.CACHE_MAX) {
         const oldestKey = this.cache.keys().next().value;
         const oldestUrl = this.cache.get(oldestKey);
         this.cache.delete(oldestKey);
-        if (oldestUrl) setTimeout(() => URL.revokeObjectURL(oldestUrl), 5000);
+        this._scheduleRevoke(oldestUrl);
       }
       this.cache.set(key, url);
     }
@@ -1316,12 +1453,17 @@
 
     speakOs(text, lang) {
       try {
+        if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+          return false;
+        }
         const u = new SpeechSynthesisUtterance(text);
         const data = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
         u.lang = data ? data.tts : lang;
         speechSynthesis.speak(u);
+        return true;
       } catch (e) {
         console.warn('[YWC] Native speech error:', e);
+        return false;
       }
     }
   }
@@ -1563,40 +1705,48 @@
       const segments = [];
       let lastPos = 0;
 
-      const lowerSrc = this._toLowerLocale(src, lang);
       const lowerWord = this._toLowerLocale(rawWord, lang);
+      if (!lowerWord) return [{ text: src, match: false }];
 
-      if (lowerWord && lowerSrc.length === src.length && lowerWord.length === rawWord.length) {
-        let searchPos = 0;
-        const wLen = lowerWord.length;
-        while (searchPos <= lowerSrc.length - wLen) {
-          const idx = lowerSrc.indexOf(lowerWord, searchPos);
-          if (idx < 0) break;
-          const end = idx + wLen;
-          if (isBoundaryOk(idx, end)) {
+      // Build locale-lowercased text with an exact per-UTF-16-unit offset map back into `src`
+      // so length-changing characters (e.g. İ in non-Turkish, ß/ẞ, ligatures, surrogate pairs)
+      // never degrade locale-aware matching across the rest of the sentence.
+      let lowerSrc = '';
+      const origStart = [];
+      const origEnd = [];
+      for (let i = 0; i < src.length; ) {
+        const code = src.charCodeAt(i);
+        const step = (code >= 0xD800 && code <= 0xDBFF && i + 1 < src.length) ? 2 : 1;
+        const cp = src.slice(i, i + step);
+        const low = this._toLowerLocale(cp, lang);
+        for (let k = 0; k < low.length; k++) {
+          origStart.push(i);
+          origEnd.push(i + step);
+        }
+        lowerSrc += low;
+        i += step;
+      }
+
+      let searchPos = 0;
+      const wLen = lowerWord.length;
+      while (searchPos <= lowerSrc.length - wLen) {
+        const mStart = lowerSrc.indexOf(lowerWord, searchPos);
+        if (mStart < 0) break;
+        const mEnd = mStart + wLen;
+        const alignedStart = mStart === 0 || origStart[mStart] !== origStart[mStart - 1];
+        const alignedEnd = mEnd === lowerSrc.length || origEnd[mEnd - 1] !== origEnd[mEnd];
+        if (alignedStart && alignedEnd) {
+          const idx = origStart[mStart];
+          const end = origEnd[mEnd - 1];
+          if (idx >= lastPos && isBoundaryOk(idx, end)) {
             if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
             segments.push({ text: src.slice(idx, end), match: true });
             lastPos = end;
-            searchPos = end;
-          } else {
-            searchPos = idx + 1;
+            searchPos = mEnd;
+            continue;
           }
         }
-      } else {
-        const re = new RegExp(this.escapeRegex(rawWord), 'giu');
-        let m;
-        while ((m = re.exec(src)) !== null) {
-          if (!m[0].length) break;
-          const idx = m.index;
-          const end = idx + m[0].length;
-          if (isBoundaryOk(idx, end)) {
-            if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
-            segments.push({ text: src.slice(idx, end), match: true });
-            lastPos = end;
-          } else {
-            re.lastIndex = idx + 1;
-          }
-        }
+        searchPos = mStart + 1;
       }
 
       if (lastPos < src.length) {
@@ -1640,6 +1790,7 @@
 
     initButtons() {
       this.btnVocab = DOM.el('button', 'ytp-button ywc-ytp-btn');
+      this.btnVocab.type = 'button';
       this.btnVocab.appendChild(DOM.svg(DOM.icons.book, '0 0 24 24', 26));
       this.btnVocab.onclick = e => {
         e.preventDefault();
@@ -1714,8 +1865,8 @@
   .ywc-w { cursor: pointer; border-radius: 4px; }
   .ywc-w:hover { background: var(--ywc-hov-bg); }
   .ywc-pop {
-    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(90%, 460px);
-    max-height: calc(100% - 130px); overflow-y: auto; z-index: 2147483002; display: none;
+    position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: min(90%, 460px);
+    max-height: min(65%, calc(100% - 90px)); overflow-y: auto; overscroll-behavior: contain; z-index: 2147483002; display: none;
     background: var(--ywc-bg); backdrop-filter: blur(8px); color: var(--ywc-fg); border-radius: 12px;
     padding: 12px 14px; text-align: left; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     box-shadow: 0 8px 30px rgba(0,0,0,0.7); border: 1px solid var(--ywc-brd); box-sizing: border-box;
@@ -1832,6 +1983,7 @@
     flex-wrap: wrap; gap: 4px; font-size: 11px;
   }
   .ywc-deepl-link-row .ywc-desc { margin-bottom: 0; font-size: 11px; }
+  .ywc-deepl-err { font-size: 11px; color: var(--ywc-err); line-height: 1.35; }
   .ywc-privacy-note { font-size: 11px; color: var(--ywc-mut); line-height: 1.35; opacity: .9; }
   .ywc-mini-nav { display: flex; gap: 4px; margin-left: 6px; }
   .ywc-mini {
@@ -1948,6 +2100,7 @@
   class BaseModal {
     constructor(titleText, lifecycle = {}) {
       this._lifecycle = lifecycle;
+      this._prevActiveElement = (typeof document !== 'undefined' && document.activeElement) ? document.activeElement : null;
       this._lifecycle.onOpen?.(this);
 
       this.prevBodyOverflow = document.body.style.overflow;
@@ -1975,6 +2128,7 @@
 
       this.actionsWrap = DOM.el('div', 'ywc-modal-actions');
       this.btnX = DOM.el('button', 'ywc-btn', '❌');
+      this.btnX.type = 'button';
       this.btnX.title = I18n.t('btn_close');
       this.btnX.setAttribute('aria-label', I18n.t('btn_close'));
       this.actionsWrap.appendChild(this.btnX);
@@ -2068,7 +2222,14 @@
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
       const insideModal = path.includes(this.modal) || path.includes(this.host);
       if (!insideModal) {
-        if (['Space', 'KeyK', 'KeyJ', 'KeyL', 'KeyF', 'KeyT', 'KeyC', 'KeyM'].includes(e.code)) {
+        const blockedCodes = [
+          'Space', 'KeyK', 'KeyJ', 'KeyL', 'KeyF', 'KeyT', 'KeyC', 'KeyM',
+          'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Comma', 'Period',
+          'Slash', 'Home', 'End',
+          'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4',
+          'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+        ];
+        if (blockedCodes.includes(e.code)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -2089,6 +2250,10 @@
       document.removeEventListener('fullscreenchange', this.onFullscreenHandler);
       if (this.domObserver) { this.domObserver.disconnect(); this.domObserver = null; }
       if (this.host.isConnected) this.host.remove();
+      if (!handoff && this._prevActiveElement && this._prevActiveElement.isConnected && typeof this._prevActiveElement.focus === 'function') {
+        try { this._prevActiveElement.focus(); } catch {}
+      }
+      this._prevActiveElement = null;
       this._lifecycle.onClose?.(this, { handoff, resumeVideo });
     }
   }
@@ -2108,6 +2273,9 @@
         providerOrder: [...opts.config.providerOrder],
         ttsOrder: [...opts.config.ttsOrder],
       };
+      this._hasStoredSentinel = this.draftConfig.deeplKey === DEEPL_STORED_SENTINEL;
+      this._deeplRawInput = this._hasStoredSentinel ? '' : (this.draftConfig.deeplKey || '');
+      this._deeplErrorEl = null;
       this._saved = false;
       this.render();
     }
@@ -2116,21 +2284,31 @@
       const cfg = this.draftConfig;
 
       const tabs = DOM.el('div', 'ywc-settings-tabs');
+      tabs.setAttribute('role', 'tablist');
       const tabDefs = [
         { id: 'interface', label: I18n.t('tab_interface') },
         { id: 'translation', label: I18n.t('tab_translation') },
       ];
+      const tabButtons = {};
       const contents = {};
+      const activateSettingsTab = activeId => {
+        tabDefs.forEach(def => {
+          const isActive = def.id === activeId;
+          tabButtons[def.id].classList.toggle('active', isActive);
+          tabButtons[def.id].setAttribute('aria-selected', isActive ? 'true' : 'false');
+          contents[def.id].classList.toggle('active', isActive);
+        });
+      };
       tabDefs.forEach((def, i) => {
         const btn = DOM.el('button', `ywc-settings-tab ${i === 0 ? 'active' : ''}`, def.label);
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
         const content = DOM.el('div', `ywc-settings-content ${i === 0 ? 'active' : ''}`);
-        btn.onclick = () => {
-          tabs.querySelectorAll('.ywc-settings-tab').forEach(t => t.classList.remove('active'));
-          Object.values(contents).forEach(c => c.classList.remove('active'));
-          btn.classList.add('active');
-          content.classList.add('active');
-        };
+        content.setAttribute('role', 'tabpanel');
+        btn.onclick = () => activateSettingsTab(def.id);
         tabs.appendChild(btn);
+        tabButtons[def.id] = btn;
         contents[def.id] = content;
       });
 
@@ -2192,7 +2370,7 @@
       sFont.onchange = () => { cfg.fontFamily = sFont.value; this.opts.onPreviewOverlay?.(cfg); };
 
       const sSize = DOM.el('select', 'ywc-select ywc-font-size');
-      const sizes = [16, 18, 20, 22, 24, 26, 28, 32];
+      const sizes = [14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 42, 48, 60];
       const nearest = sizes.reduce((a, b) => Math.abs(b - cfg.fontSize) < Math.abs(a - cfg.fontSize) ? b : a);
       sizes.forEach(v => {
         const o = DOM.el('option', null, `${v}px`);
@@ -2287,15 +2465,21 @@
         if (isDefault) head.append(DOM.el('span', 'ywc-badge ywc-badge-def', I18n.t('prov_default')));
         const nav = DOM.el('div', 'ywc-mini-nav');
         const up = DOM.el('button', 'ywc-mini', '▲');
-        up.title = I18n.t('prov_up'); up.disabled = i === 0;
+        up.type = 'button';
+        up.title = I18n.t('prov_up');
+        up.setAttribute('aria-label', `${nameText}: ${I18n.t('prov_up')}`);
+        up.disabled = i === 0;
         const down = DOM.el('button', 'ywc-mini', '▼');
-        down.title = I18n.t('prov_down'); down.disabled = i === total - 1;
+        down.type = 'button';
+        down.title = I18n.t('prov_down');
+        down.setAttribute('aria-label', `${nameText}: ${I18n.t('prov_down')}`);
+        down.disabled = i === total - 1;
         up.onclick = ev => { ev.stopPropagation(); onUp(); };
         down.onclick = ev => { ev.stopPropagation(); onDown(); };
         nav.append(up, down);
         head.append(nav);
         opt.append(head);
-        return opt;
+        return { opt, up, down };
       };
 
       const swapIn = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
@@ -2306,10 +2490,12 @@
       secLangs.appendChild(providerListWrap);
 
       let deeplBadgeNode = null;
-      const renderProviders = () => {
+      const renderProviders = (focusTarget = null) => {
         providerListWrap.textContent = '';
         deeplBadgeNode = null;
+        this._deeplErrorEl = null;
         cfg.providerOrder = this.opts.resolveProviderOrder(cfg);
+        let btnToFocus = null;
         cfg.providerOrder.forEach((id, i) => {
           const p = this.opts.getProvider(id);
           let badgeLabel = I18n.t(p.badgeKey);
@@ -2318,12 +2504,15 @@
             isConfigured = isConfiguredDeepLKey(cfg.deeplKey);
             badgeLabel = isConfigured ? I18n.t('key_connected') : I18n.t('key_needed');
           }
-          const row = makeRow(
+          const { opt: row, up, down } = makeRow(
             p.name, i, cfg.providerOrder.length,
-            () => { swapIn(cfg.providerOrder, i - 1, i); renderProviders(); },
-            () => { swapIn(cfg.providerOrder, i + 1, i); renderProviders(); },
+            () => { swapIn(cfg.providerOrder, i - 1, i); renderProviders({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },
+            () => { swapIn(cfg.providerOrder, i + 1, i); renderProviders({ id, dir: i + 1 === cfg.providerOrder.length - 1 ? 'up' : 'down' }); },
             i === 0
           );
+          if (focusTarget && focusTarget.id === id) {
+            btnToFocus = focusTarget.dir === 'up' ? up : down;
+          }
           const head = row.firstChild;
           const badge = DOM.el('span', `ywc-badge ywc-badge-status ${isConfigured ? 'ywc-badge-ok' : ''}`, badgeLabel);
           badge.title = badgeLabel;
@@ -2333,46 +2522,56 @@
 
           if (p.id === 'deepl') {
             const deeplBox = DOM.el('div', 'ywc-deepl-box');
-            let hasStoredSentinel = cfg.deeplKey === DEEPL_STORED_SENTINEL;
             const inputRow = DOM.el('div', 'ywc-deepl-input-row');
             const inpKey = DOM.el('input', 'ywc-input');
             inpKey.type = 'password';
             inpKey.autocomplete = 'off';
             inpKey.spellcheck = false;
-            inpKey.placeholder = hasStoredSentinel
+            inpKey.placeholder = this._hasStoredSentinel
               ? I18n.t('deepl_saved_placeholder')
               : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-            inpKey.value = hasStoredSentinel ? '' : (cfg.deeplKey || '');
+            inpKey.value = this._deeplRawInput;
 
-            const syncBadge = () => {
-              if (!deeplBadgeNode) return;
-              const hasKey = isConfiguredDeepLKey(cfg.deeplKey);
-              const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
-              deeplBadgeNode.textContent = label;
-              deeplBadgeNode.title = label;
-              deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
+            const errEl = DOM.el('div', 'ywc-deepl-err');
+            errEl.style.display = 'none';
+            this._deeplErrorEl = errEl;
+
+            const syncKeyUi = () => {
+              const rawVal = inpKey.value.trim();
+              const hasInvalid = rawVal !== '' && !isValidDeepLKey(rawVal);
+              errEl.textContent = hasInvalid ? I18n.t('err_deepl_key_invalid') : '';
+              errEl.style.display = hasInvalid ? 'block' : 'none';
+              if (deeplBadgeNode) {
+                const hasKey = !hasInvalid && isConfiguredDeepLKey(cfg.deeplKey);
+                const label = hasKey ? I18n.t('key_connected') : I18n.t('key_needed');
+                deeplBadgeNode.textContent = label;
+                deeplBadgeNode.title = label;
+                deeplBadgeNode.classList.toggle('ywc-badge-ok', hasKey);
+              }
+              btnClearKey.style.display = (this._hasStoredSentinel || rawVal !== '') ? 'inline-flex' : 'none';
             };
 
             const btnClearKey = DOM.el('button', 'ywc-mini', '✕');
             btnClearKey.type = 'button';
             btnClearKey.title = I18n.t('btn_clear_key');
             btnClearKey.setAttribute('aria-label', I18n.t('btn_clear_key'));
-            btnClearKey.style.display = hasStoredSentinel ? 'inline-flex' : 'none';
             btnClearKey.onclick = () => {
-              hasStoredSentinel = false;
+              this._hasStoredSentinel = false;
+              this._deeplRawInput = '';
               cfg.deeplKey = '';
               inpKey.value = '';
               inpKey.placeholder = 'DeepL API Key (xxxxxxxx-xxxx:fx)';
-              btnClearKey.style.display = 'none';
-              syncBadge();
+              syncKeyUi();
             };
 
             inpKey.oninput = () => {
               const val = inpKey.value.trim();
-              cfg.deeplKey = val || (hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
-              syncBadge();
+              this._deeplRawInput = inpKey.value;
+              cfg.deeplKey = val || (this._hasStoredSentinel ? DEEPL_STORED_SENTINEL : '');
+              syncKeyUi();
             };
 
+            syncKeyUi();
             inputRow.append(inpKey, btnClearKey);
 
             const linkRow = DOM.el('div', 'ywc-deepl-link-row');
@@ -2384,12 +2583,15 @@
 
             linkRow.append(hintSpan, apiLink);
             const privacyNote = DOM.el('div', 'ywc-privacy-note', I18n.t('deepl_privacy_note'));
-            deeplBox.append(inputRow, linkRow, privacyNote);
+            deeplBox.append(inputRow, errEl, linkRow, privacyNote);
             row.appendChild(deeplBox);
           }
 
           providerListWrap.appendChild(row);
         });
+        if (btnToFocus && typeof btnToFocus.focus === 'function') {
+          try { btnToFocus.focus(); } catch {}
+        }
       };
       renderProviders();
 
@@ -2401,21 +2603,28 @@
         google: { nameKey: 'tts_google', hintKey: 'tts_google_hint' },
         os:     { nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
       };
-      const renderTts = () => {
+      const renderTts = (focusTarget = null) => {
         ttsListWrap.textContent = '';
         cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
+        let btnToFocus = null;
         cfg.ttsOrder.forEach((id, i) => {
           if (!Object.hasOwn(TTS_CONFIG, id)) return;
           const item = TTS_CONFIG[id];
-          const row = makeRow(
+          const { opt: row, up, down } = makeRow(
             I18n.t(item.nameKey), i, cfg.ttsOrder.length,
-            () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts(); },
-            () => { swapIn(cfg.ttsOrder, i + 1, i); renderTts(); },
+            () => { swapIn(cfg.ttsOrder, i - 1, i); renderTts({ id, dir: i - 1 === 0 ? 'down' : 'up' }); },
+            () => { swapIn(cfg.ttsOrder, i + 1, i); renderTts({ id, dir: i + 1 === cfg.ttsOrder.length - 1 ? 'up' : 'down' }); },
             i === 0
           );
+          if (focusTarget && focusTarget.id === id) {
+            btnToFocus = focusTarget.dir === 'up' ? up : down;
+          }
           row.append(DOM.el('div', 'ywc-desc', I18n.t(item.hintKey)));
           ttsListWrap.appendChild(row);
         });
+        if (btnToFocus && typeof btnToFocus.focus === 'function') {
+          try { btnToFocus.focus(); } catch {}
+        }
       };
       renderTts();
 
@@ -2423,9 +2632,20 @@
 
       const footer = DOM.el('div', 'ywc-foot');
       const btnCancel = DOM.el('button', 'ywc-btn', I18n.t('btn_cancel'));
+      btnCancel.type = 'button';
       btnCancel.onclick = () => this.close();
       const btnSaveCfg = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_save_cfg'));
+      btnSaveCfg.type = 'button';
       btnSaveCfg.onclick = () => {
+        const trimmedInput = String(this._deeplRawInput || '').trim();
+        if (trimmedInput !== '' && !isValidDeepLKey(trimmedInput)) {
+          activateSettingsTab('translation');
+          if (this._deeplErrorEl) {
+            this._deeplErrorEl.textContent = I18n.t('err_deepl_key_invalid');
+            this._deeplErrorEl.style.display = 'block';
+          }
+          return;
+        }
         this._saved = true;
         this.opts.onSave(sanitizeConfig({ ...this.draftConfig }));
         this.close();
@@ -2437,8 +2657,7 @@
 
     close(opts = {}) {
       if (this.isClosed) return;
-      const handoff = typeof opts === 'boolean' ? opts : Boolean(opts && opts.handoff);
-      if (!handoff && !this._saved) {
+      if (!this._saved) {
         this.opts.onRevertPreview?.();
       }
       super.close(opts);
@@ -2457,7 +2676,7 @@
       this.box.appendChild(this.hlLayer);
       this.currentText = '';
       this.applyStyles(config);
-      ['pointerdown', 'mousedown'].forEach(t => {
+      ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach(t => {
         this.container.addEventListener(t, e => e.stopPropagation());
       });
     }
@@ -2576,6 +2795,7 @@
       const { signal } = this.ac;
 
       this.overlay.container.addEventListener('mousedown', e => {
+        if (e.button !== undefined && e.button !== 0) return;
         this._downCoords = { x: e.clientX, y: e.clientY };
         this.overlay.clearHighlight();
         this.onFreeze(true);
@@ -2591,6 +2811,7 @@
 
       window.addEventListener('mouseup', e => {
         if (!this._downCoords) return;
+        if (e.button !== undefined && e.button !== 0) return;
         const dist = Math.hypot(e.clientX - this._downCoords.x, e.clientY - this._downCoords.y);
         this._downCoords = null;
         const sel = window.getSelection();
@@ -2603,11 +2824,16 @@
             try { sel.removeAllRanges?.(); } catch {}
           }
           this.overlay.clearHighlight();
+          // If the user dragged off the subtitle box and released outside without selecting a word, unfreeze.
+          if (e.target && !this.overlay.box.contains(e.target)) {
+            this.onUnfreeze(true);
+          }
           return;
         }
         this.overlay.highlightSelection(sel);
         const selText = sel ? sel.toString().trim() : '';
-        if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2)) {
+        // Trigger lookup for drags, double-clicks, AND jittery 1-5px clicks that snapped onto a valid word token.
+        if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2 || !sel.isCollapsed)) {
           if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
             this._lastSelTime = Date.now();
             this.onLookup(selText);
@@ -2639,6 +2865,8 @@
 
       document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && this.isFrozen() && !this.isModalOpen()) {
+          e.preventDefault?.();
+          e.stopPropagation?.();
           this.onUnfreeze(true);
         }
       }, { signal });
@@ -2661,22 +2889,59 @@
 
   // --- src/ui/toast.js ---
 
+  let activeToastCleanup = null;
+
+  function dismissToast() {
+    if (activeToastCleanup) {
+      activeToastCleanup();
+      activeToastCleanup = null;
+    }
+  }
+
   function showToast(message, duration = 12000, theme = 'youtube', variant = 'warn') {
     try {
+      dismissToast();
+      if (typeof document === 'undefined') return null;
+      const doc = document;
       const host = DOM.el('div', 'ywc-toast-host');
       host.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, theme) ? theme : 'youtube');
       const shadow = host.attachShadow({ mode: 'closed' });
       const style = DOM.el('style');
       style.textContent = StyleInjector.getToastCss();
       const toast = DOM.el('div', variant === 'info' ? 'ywc-toast ywc-toast-info' : 'ywc-toast', message);
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
       shadow.append(style, toast);
-      const root = document.fullscreenElement || document.body;
-      if (!root) return;
-      root.appendChild(host);
-      setTimeout(() => {
+
+      const mount = () => {
+        const target = doc.fullscreenElement || doc.body;
+        if (target && host.parentNode !== target) target.appendChild(host);
+      };
+      mount();
+      if (!host.isConnected) return null;
+
+      const onFullscreen = () => {
+        if (host.isConnected) mount();
+      };
+      if (typeof doc.addEventListener === 'function') {
+        doc.addEventListener('fullscreenchange', onFullscreen);
+      }
+
+      const cleanup = () => {
+        clearTimeout(timer);
+        if (typeof doc.removeEventListener === 'function') {
+          doc.removeEventListener('fullscreenchange', onFullscreen);
+        }
         if (host.isConnected) host.remove();
-      }, duration);
-    } catch {}
+        if (activeToastCleanup === cleanup) activeToastCleanup = null;
+      };
+
+      const timer = setTimeout(cleanup, duration);
+      activeToastCleanup = cleanup;
+      return cleanup;
+    } catch {
+      return null;
+    }
   }
 
   // --- src/ui/translation-popup.js ---
@@ -2689,6 +2954,7 @@
       this.currentTranslationText = '';
       this.isCopying = false;
       this.copyTimeout = null;
+      this._copyGen = 0;
       this.initUI();
     }
 
@@ -2705,12 +2971,17 @@
       const head = DOM.el('div', 'ywc-head');
       this.srcEl = DOM.el('div', 'ywc-src');
       this.btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+      this.btnSpeak.type = 'button';
       this.btnSave = DOM.el('button', 'ywc-btn', '⭐');
+      this.btnSave.type = 'button';
       this.btnClose = DOM.el('button', 'ywc-btn', '❌');
+      this.btnClose.type = 'button';
       head.append(this.srcEl, this.btnSpeak, this.btnSave, this.btnClose);
 
       this.readEl = DOM.el('div', 'ywc-read');
       this.trEl = DOM.el('div', 'ywc-tr');
+      this.trEl.tabIndex = 0;
+      this.trEl.setAttribute('role', 'button');
       this.altEl = DOM.el('div', 'ywc-dict-row');
       this.dictEl = DOM.el('div', 'ywc-dict');
       const foot = DOM.el('div', 'ywc-foot');
@@ -2719,43 +2990,52 @@
 
       this.node.append(head, this.readEl, this.trEl, this.altEl, this.dictEl, foot);
 
-      ['pointerdown', 'mousedown'].forEach(t => {
+      ['pointerdown', 'mousedown', 'click', 'dblclick'].forEach(t => {
         this.node.addEventListener(t, e => e.stopPropagation());
       });
+      this.node.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
 
       this.btnSpeak.onclick = () => this.callbacks.onSpeak();
       this.btnSave.onclick = () => this.callbacks.onToggleSave();
       this.btnClose.onclick = () => this.callbacks.onClose();
 
-      this.trEl.onclick = async () => {
+      const copyTranslation = async () => {
         if (!this.currentTranslationText || this.isCopying) return;
+        const gen = ++this._copyGen;
+        const textToCopy = this.currentTranslationText;
         this.isCopying = true;
         let copied = false;
         try {
           if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            await navigator.clipboard.writeText(this.currentTranslationText);
+            await navigator.clipboard.writeText(textToCopy);
             copied = true;
           }
         } catch {}
+        if (gen !== this._copyGen) return;
         if (!copied) {
           try {
             const tmp = DOM.el('textarea');
-            tmp.value = this.currentTranslationText;
+            tmp.value = textToCopy;
             tmp.setAttribute('readonly', '');
             tmp.style.position = 'fixed';
             tmp.style.opacity = '0';
             tmp.style.pointerEvents = 'none';
-            document.body.appendChild(tmp);
-            tmp.focus();
-            tmp.select();
-            copied = Boolean(document.execCommand && document.execCommand('copy'));
-            tmp.remove();
+            const mountTarget = (typeof document !== 'undefined' && (document.fullscreenElement || document.body)) || null;
+            if (mountTarget) {
+              mountTarget.appendChild(tmp);
+              tmp.focus();
+              tmp.select();
+              copied = Boolean(document.execCommand && document.execCommand('copy'));
+              tmp.remove();
+            }
           } catch {}
         }
+        if (gen !== this._copyGen) return;
         if (copied) {
           this.trEl.textContent = I18n.t('pop_copied');
           clearTimeout(this.copyTimeout);
           this.copyTimeout = setTimeout(() => {
+            if (gen !== this._copyGen) return;
             this.trEl.textContent = this.currentTranslationText;
             this.isCopying = false;
           }, 1000);
@@ -2763,6 +3043,14 @@
           this.isCopying = false;
         }
       };
+      this.trEl.onclick = copyTranslation;
+      this.trEl.addEventListener('keydown', e => {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          e.stopPropagation();
+          copyTranslation();
+        }
+      });
 
       this.updateLocalization();
     }
@@ -2777,7 +3065,12 @@
       this.trEl.title = I18n.t('pop_copy_hint');
     }
 
-    resetCopyState() { clearTimeout(this.copyTimeout); this.isCopying = false; }
+    resetCopyState() {
+      this._copyGen++;
+      clearTimeout(this.copyTimeout);
+      this.copyTimeout = null;
+      this.isCopying = false;
+    }
 
     showLoading(text) {
       this.resetCopyState();
@@ -2845,7 +3138,7 @@
       this.trEl.textContent = I18n.t('pop_failed');
       this.dictEl.style.display = 'block';
       this.dictEl.textContent = '';
-      message.split('\n').forEach(msg => {
+      String(message || '').split('\n').filter(Boolean).forEach(msg => {
         const row = DOM.el('div', 'ywc-dict-row', msg);
         row.style.color = 'var(--ywc-err)';
         this.dictEl.appendChild(row);
@@ -2882,12 +3175,14 @@
       this.files = [];
     }
 
-    add(filename, content) {
+    add(filename, content, { method = 0, compressedData = null } = {}) {
       const data = content instanceof Uint8Array
         ? content
         : new TextEncoder().encode(String(content ?? ''));
       const nameBytes = new TextEncoder().encode(filename);
-      this.files.push({ nameBytes, data });
+      const payload = (method === 8 && compressedData instanceof Uint8Array) ? compressedData : data;
+      const finalMethod = (method === 8 && compressedData instanceof Uint8Array) ? 8 : 0;
+      this.files.push({ nameBytes, data, payload, method: finalMethod });
     }
 
     static crc32(buf) {
@@ -2902,23 +3197,29 @@
       const fileParts = [];
       const cdParts = [];
       let offset = 0;
+      // Valid deterministic DOS date: 1980-01-01 (day=1, month=1, year=0 -> 0x0021).
+      const dosTime = 0x0000;
+      const dosDate = 0x0021;
 
       for (const f of this.files) {
         const crc = ZipWriter.crc32(f.data);
-        const size = f.data.length;
+        const rawSize = f.data.length;
+        const compSize = f.payload.length;
 
         const lh = new Uint8Array(30);
         const lv = new DataView(lh.buffer);
         lv.setUint32(0, 0x04034b50, true);
         lv.setUint16(4, 20, true);
         lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
-        lv.setUint16(8, 0, true);
+        lv.setUint16(8, f.method, true);
+        lv.setUint16(10, dosTime, true);
+        lv.setUint16(12, dosDate, true);
         lv.setUint32(14, crc, true);
-        lv.setUint32(18, size, true);
-        lv.setUint32(22, size, true);
+        lv.setUint32(18, compSize, true);
+        lv.setUint32(22, rawSize, true);
         lv.setUint16(26, f.nameBytes.length, true);
 
-        fileParts.push(lh, f.nameBytes, f.data);
+        fileParts.push(lh, f.nameBytes, f.payload);
 
         const cd = new Uint8Array(46);
         const cv = new DataView(cd.buffer);
@@ -2926,15 +3227,17 @@
         cv.setUint16(4, 20, true);
         cv.setUint16(6, 20, true);
         cv.setUint16(8, 0x0800, true); // UTF-8 filename flag
-        cv.setUint16(10, 0, true);
+        cv.setUint16(10, f.method, true);
+        cv.setUint16(12, dosTime, true);
+        cv.setUint16(14, dosDate, true);
         cv.setUint32(16, crc, true);
-        cv.setUint32(20, size, true);
-        cv.setUint32(24, size, true);
+        cv.setUint32(20, compSize, true);
+        cv.setUint32(24, rawSize, true);
         cv.setUint16(28, f.nameBytes.length, true);
         cv.setUint32(42, offset, true);
 
         cdParts.push(cd, f.nameBytes);
-        offset += 30 + f.nameBytes.length + size;
+        offset += 30 + f.nameBytes.length + compSize;
       }
 
       const cdOffset = offset;
@@ -2961,7 +3264,8 @@
       const cleanTr = String(x.tr || '').replace(/[\t\r\n]+/g, ' ').trim();
       const cleanRead = String(x.read || '').replace(/[\t\r\n]+/g, ' ').trim();
       const cleanCtx = String(x.ctx || '').replace(/[\t\r\n]+/g, ' ').trim();
-      const safeWord = DOM.escapeHtml(cleanWord);
+      // Prevent Anki from treating lines starting with '#' as comments/directives.
+      const safeWord = DOM.escapeHtml(cleanWord).replace(/^#/, '&#35;');
       const safeTr = DOM.escapeHtml(cleanTr);
       const safeRead = DOM.escapeHtml(cleanRead);
       const ctxHtml = DOM.formatAnkiContext(cleanCtx, cleanWord, studyLang);
@@ -3043,6 +3347,7 @@
 
       if (typeof this.opts.onOpenSettings === 'function') {
         const btnHdrSettings = DOM.el('button', 'ywc-btn ywc-btn-hdr-settings', '⚙️ ' + I18n.t('btn_settings'));
+        btnHdrSettings.type = 'button';
         btnHdrSettings.title = I18n.t('btn_settings');
         btnHdrSettings.onclick = () => {
           this.close({ handoff: true, resumeVideo: false });
@@ -3070,6 +3375,7 @@
       const count = Object.hasOwn(this.wordsMap, pair) && Array.isArray(this.wordsMap[pair])
         ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
       const pill = DOM.el('button', `ywc-pair-pill ${pair === this.pair ? 'active' : ''}`, `${this.pairLabel(pair)} (${count})`);
+      pill.type = 'button';
       this.pairPills.set(pair, pill);
       pill.onclick = () => {
         this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
@@ -3080,7 +3386,12 @@
       return pill;
     }
 
+    _wordsSignature(list) {
+      return list.map(x => `${x.w}\u0000${x.tr || ''}\u0000${x.read || ''}\u0000${x.ctx || ''}\u0000${x.url || ''}`).join('\u0001');
+    }
+
     syncExternalWords(wordsMap) {
+      const prevSig = this._wordsSignature(this.list);
       this.wordsMap = (wordsMap && typeof wordsMap === 'object' && !Array.isArray(wordsMap)) ? wordsMap : {};
       const externalPairs = Object.keys(this.wordsMap)
         .filter(k => PAIR_RE.test(k) && Array.isArray(this.wordsMap[k]) && this.wordsMap[k].some(x => isValidWord(x)))
@@ -3093,10 +3404,12 @@
       });
       this.pairs.forEach(p => this.updatePairPill(p));
       this.loadPair(this.pair);
-      this._cardsDirty = true;
-      const isNowEmpty = this.list.length === 0;
-      if (this._activeTab === 'cards' && isNowEmpty !== this._cardsEmpty && this._rebuildFlashcardPanel) {
-        this._rebuildFlashcardPanel();
+      const nextSig = this._wordsSignature(this.list);
+      if (nextSig !== prevSig) {
+        this._cardsDirty = true;
+        if (this._activeTab === 'cards' && this._rebuildFlashcardPanel) {
+          this._rebuildFlashcardPanel();
+        }
       }
       if (this._renderListItems) this._renderListItems();
       this.refreshExportContent();
@@ -3157,11 +3470,16 @@
     renderBody() {
       this.contentWrap = DOM.el('div');
       const tabs = DOM.el('div', 'ywc-tabs');
+      tabs.setAttribute('role', 'tablist');
       const tabBtns = {
         cards: DOM.el('button', 'ywc-tab', I18n.t('tab_cards')),
         list: DOM.el('button', 'ywc-tab', I18n.t('tab_list')),
         export: DOM.el('button', 'ywc-tab', I18n.t('tab_export')),
       };
+      Object.values(tabBtns).forEach(b => {
+        b.type = 'button';
+        b.setAttribute('role', 'tab');
+      });
       tabs.append(tabBtns.cards, tabBtns.list, tabBtns.export);
 
       const panels = {
@@ -3169,6 +3487,7 @@
         list: this.createListTab(),
         export: this.createExportTab(),
       };
+      Object.values(panels).forEach(p => p.setAttribute('role', 'tabpanel'));
       this._cardsDirty = false;
 
       this._rebuildFlashcardPanel = () => {
@@ -3178,6 +3497,7 @@
         }
         const oldPanel = panels.cards;
         const nextPanel = this.createFlashcardTab();
+        nextPanel.setAttribute('role', 'tabpanel');
         nextPanel.classList.toggle('active', this._activeTab === 'cards');
         if (oldPanel && oldPanel.parentNode === this.contentWrap) {
           this.contentWrap.insertBefore(nextPanel, oldPanel);
@@ -3196,7 +3516,10 @@
         if (name === 'cards' && this._cardsDirty && this._rebuildFlashcardPanel) {
           this._rebuildFlashcardPanel();
         }
-        Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
+        Object.entries(tabBtns).forEach(([k, b]) => {
+          b.classList.toggle('active', k === name);
+          b.setAttribute('aria-selected', k === name ? 'true' : 'false');
+        });
         Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
         if (this.cardKeyHandler) {
           window.removeEventListener('keydown', this.cardKeyHandler, true);
@@ -3230,6 +3553,8 @@
       let idx = 0, isFlipped = false;
       const [pairStudy, pairNative] = String(this.pair).split('-');
       const cardBox = DOM.el('div', 'ywc-card-box');
+      cardBox.tabIndex = 0;
+      cardBox.setAttribute('role', 'button');
       const wEl = DOM.el('div', 'ywc-card-word');
       wEl.lang = toHtmlLang(pairStudy);
       const readEl = DOM.el('div', 'ywc-read');
@@ -3308,13 +3633,14 @@
       renderCard();
 
       const navBar = DOM.el('div', 'ywc-card-nav');
-      const btnPrev = DOM.el('button', 'ywc-btn', I18n.t('btn_prev')); btnPrev.onclick = prevCard;
-      const btnFlip = DOM.el('button', 'ywc-btn', I18n.t('btn_flip')); btnFlip.onclick = flipCard;
-      const btnNext = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_next')); btnNext.onclick = nextCard;
+      const btnPrev = DOM.el('button', 'ywc-btn', I18n.t('btn_prev')); btnPrev.type = 'button'; btnPrev.onclick = prevCard;
+      const btnFlip = DOM.el('button', 'ywc-btn', I18n.t('btn_flip')); btnFlip.type = 'button'; btnFlip.onclick = flipCard;
+      const btnNext = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_next')); btnNext.type = 'button'; btnNext.onclick = nextCard;
       navBar.append(btnPrev, btnFlip, btnNext);
 
       if (typeof this.opts.onSpeak === 'function') {
         const btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
+        btnSpeak.type = 'button';
         btnSpeak.title = I18n.t('btn_speak');
         btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
         btnSpeak.onclick = speakCurrentCard;
@@ -3322,6 +3648,7 @@
       }
 
       const btnDel = DOM.el('button', 'ywc-btn ywc-btn-danger-ghost', '🗑');
+      btnDel.type = 'button';
       btnDel.title = I18n.t('btn_delete_word');
       btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
       btnDel.onclick = deleteCurrentCard;
@@ -3333,11 +3660,12 @@
 
       this.cardKeyHandler = e => {
         if (!fcContent.classList.contains('active')) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
         const t = path.includes(this.host) ? (this.shadow.activeElement || e.target) : e.target;
         const tag = (t && t.tagName) ? t.tagName : '';
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
-        if ((e.code === 'Space' || e.code === 'Enter') && tag === 'BUTTON') return;
+        if ((e.code === 'Space' || e.code === 'Enter') && (tag === 'BUTTON' || tag === 'A')) return;
         if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); flipCard(); }
         else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); e.stopPropagation(); nextCard(); }
         else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); e.stopPropagation(); prevCard(); }
@@ -3364,11 +3692,12 @@
         }
         const qStudy = normalizeWordKey(searchInp.value, pairStudy);
         const qNative = normalizeWordKey(searchInp.value, pairNative);
-        const filtered = (qStudy || qNative)
+        const qRead = normalizeWordKey(searchInp.value, 'en');
+        const filtered = (qStudy || qNative || qRead)
           ? this.list.filter(item => (
             (qStudy && normalizeWordKey(item.w, pairStudy).includes(qStudy))
             || (qNative && normalizeWordKey(item.tr, pairNative).includes(qNative))
-            || (qStudy && normalizeWordKey(item.read, 'en').includes(qStudy))
+            || (qRead && normalizeWordKey(item.read, 'en').includes(qRead))
             || (qStudy && normalizeWordKey(item.ctx, pairStudy).includes(qStudy))
           ))
           : this.list;
@@ -3419,6 +3748,7 @@
 
           if (typeof this.opts.onSpeak === 'function') {
             const btnSpeak = DOM.el('button', 'ywc-mini', '🔊');
+            btnSpeak.type = 'button';
             btnSpeak.title = I18n.t('btn_speak');
             btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
             btnSpeak.onclick = () => this.opts.onSpeak(item.w, pairStudy);
@@ -3426,6 +3756,7 @@
           }
 
           const btnDel = DOM.el('button', 'ywc-mini ywc-btn-danger-ghost', '🗑');
+          btnDel.type = 'button';
           btnDel.title = I18n.t('btn_delete_word');
           btnDel.setAttribute('aria-label', I18n.t('btn_delete_word'));
           btnDel.onclick = () => {
@@ -3469,6 +3800,7 @@
 
       const exBar = DOM.el('div', 'ywc-foot');
       const btnCopy = DOM.el('button', 'ywc-btn', I18n.t('btn_copy'));
+      btnCopy.type = 'button';
       this.btnCopy = btnCopy;
       btnCopy.onclick = async () => {
         if (this.list.length === 0) return;
@@ -3483,14 +3815,17 @@
             copied = document.execCommand('copy');
           } catch {}
         }
-        if (copied) {
+        if (copied && !this.isClosed && btnCopy.isConnected) {
           btnCopy.textContent = I18n.t('btn_copied');
           clearTimeout(this.copyBtnTimer);
-          this.copyBtnTimer = setTimeout(() => { btnCopy.textContent = I18n.t('btn_copy'); }, 2000);
+          this.copyBtnTimer = setTimeout(() => {
+            if (!this.isClosed && btnCopy.isConnected) btnCopy.textContent = I18n.t('btn_copy');
+          }, 2000);
         }
       };
 
       const btnDl = DOM.el('button', 'ywc-btn ywc-act', I18n.t('btn_dl_anki'));
+      btnDl.type = 'button';
       this.btnDl = btnDl;
       btnDl.onclick = () => {
         if (this.list.length === 0) return;
@@ -3499,6 +3834,7 @@
       };
 
       const btnDlAll = DOM.el('button', 'ywc-btn', I18n.t('btn_dl_all'));
+      btnDlAll.type = 'button';
       this.btnDlAll = btnDlAll;
       btnDlAll.onclick = () => {
         const { blob } = AnkiExporter.buildBackupZip(this.opts.getWordsMap(), I18n.t('anki_video_link'));
@@ -3507,13 +3843,23 @@
       };
 
       const btnDlJson = DOM.el('button', 'ywc-btn', I18n.t('btn_dl_json'));
+      btnDlJson.type = 'button';
       this.btnDlJson = btnDlJson;
       btnDlJson.onclick = () => {
+        const rawMap = this.opts.getWordsMap();
+        const cleanWords = {};
+        if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+          Object.keys(rawMap).sort().forEach(p => {
+            if (!PAIR_RE.test(p) || !Array.isArray(rawMap[p])) return;
+            const valid = rawMap[p].filter(x => isValidWord(x));
+            if (valid.length) cleanWords[p] = valid;
+          });
+        }
         const payload = {
           format: 'yt-word-catcher-backup',
           version: 1,
           exportedAt: new Date().toISOString(),
-          words: this.opts.getWordsMap(),
+          words: cleanWords,
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
         this.downloadBlob(blob, `youtube-words-backup-${DOM.today()}.json`);
@@ -3537,8 +3883,10 @@
           }
           try {
             const text = await file.text();
+            if (this.isClosed) return;
             const parsed = JSON.parse(text);
             const res = this.opts.onImportBackup(parsed);
+            if (this.isClosed) return;
             if (!res || !res.valid) {
               importStatus.textContent = I18n.t('import_err');
               importStatus.className = 'ywc-import-status ywc-import-err';
@@ -3548,17 +3896,20 @@
             importStatus.textContent = `${I18n.t('import_ok')}: +${res.added} (${res.skipped} ${I18n.t('import_skipped')})`;
             importStatus.className = 'ywc-import-status ywc-import-ok';
           } catch {
+            if (this.isClosed) return;
             importStatus.textContent = I18n.t('import_err');
             importStatus.className = 'ywc-import-status ywc-import-err';
           }
         };
 
         btnImportJson = DOM.el('button', 'ywc-btn', I18n.t('btn_import_json'));
+        btnImportJson.type = 'button';
         btnImportJson.onclick = () => fileInp.click();
         exContent.appendChild(fileInp);
       }
 
       const btnClear = DOM.el('button', 'ywc-btn', I18n.t('btn_clear_vocab'));
+      btnClear.type = 'button';
       this.btnClear = btnClear;
       let clearArmed = false;
       const resetClearButton = () => {
@@ -3627,6 +3978,9 @@
       this.bootTimeout = null;
       this._customCaptionsActive = true;
       this._studyLang = 'en';
+      this._destroyed = false;
+      this._captionsScheduler = null;
+      this._playerScheduler = null;
     }
 
     setStudyLang(lang) {
@@ -3635,9 +3989,22 @@
 
     _makeScheduler() {
       let raf = 0;
-      return fn => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => { raf = 0; fn(); });
+      return {
+        schedule: fn => {
+          if (this._destroyed || raf) return;
+          raf = requestAnimationFrame(() => {
+            raf = 0;
+            if (!this._destroyed) fn();
+          });
+        },
+        cancel: () => {
+          if (raf) {
+            if (typeof cancelAnimationFrame === 'function') {
+              cancelAnimationFrame(raf);
+            }
+            raf = 0;
+          }
+        },
       };
     }
 
@@ -3654,7 +4021,7 @@
       if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
       if (typeof el.getBoundingClientRect === 'function') {
         const rect = el.getBoundingClientRect();
-        if (rect && rect.width === 0 && rect.height === 0) return false;
+        if (rect && (rect.width === 0 || rect.height === 0)) return false;
       }
       return true;
     }
@@ -3714,9 +4081,12 @@
     }
 
     start() {
+      this._destroyed = false;
       const { signal } = this.ac;
-      this._scheduleCaptions = this._makeScheduler();
-      this._schedulePlayer = this._makeScheduler();
+      this._captionsScheduler = this._makeScheduler();
+      this._playerScheduler = this._makeScheduler();
+      this._scheduleCaptions = this._captionsScheduler.schedule;
+      this._schedulePlayer = this._playerScheduler.schedule;
       this.captionObserver = new MutationObserver(() => {
         this._scheduleCaptions(() => this.callbacks.onCaptionsChange(this.readCaptions()));
       });
@@ -3730,16 +4100,33 @@
       window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
       window.addEventListener('yt-page-data-updated', onRouteChange, { signal });
       window.addEventListener('load', () => this.checkPlayer(), { signal });
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && !this.player && this.isPlayerRoute()) {
+            this.checkPlayer();
+          }
+        }, { signal });
+      }
       this.checkPlayer();
     }
 
+    _detachVideo() {
+      if (this.video && this.onPlayHandler) {
+        this.video.removeEventListener('play', this.onPlayHandler);
+      }
+      this.video = null;
+      this.onPlayHandler = null;
+    }
+
     checkPlayer() {
+      if (this._destroyed) return;
       const playerContainer = this._findPlayerContainer();
       if (!playerContainer) {
         if (this.player) {
           this.player.classList.remove('ywc-on');
           this.player = null;
         }
+        this._detachVideo();
         if (this.playerObserver) {
           this.playerObserver.disconnect();
           this.playerObserver = null;
@@ -3762,10 +4149,12 @@
 
       const v = playerContainer.querySelector('video');
       if (v && v !== this.video) {
-        if (this.video && this.onPlayHandler) this.video.removeEventListener('play', this.onPlayHandler);
+        this._detachVideo();
         this.video = v;
         this.onPlayHandler = () => this.callbacks.onVideoPlay();
         v.addEventListener('play', this.onPlayHandler);
+      } else if (!v && this.video) {
+        this._detachVideo();
       }
 
       const box = playerContainer.querySelector(YT_SELECTORS.CAPTION_CONTAINER);
@@ -3813,7 +4202,8 @@
     }
 
     getCurrentVideoUrl() {
-      let vidId = new URLSearchParams(location.search).get('v');
+      const rawV = new URLSearchParams(location.search).get('v');
+      let vidId = (rawV && /^[a-zA-Z0-9_-]{11}$/.test(rawV)) ? rawV : '';
       if (!vidId) {
         const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
         if (match) vidId = match[2];
@@ -3824,13 +4214,12 @@
     }
 
     destroy() {
+      this._destroyed = true;
       this.ac.abort();
+      this._captionsScheduler?.cancel();
+      this._playerScheduler?.cancel();
       this._stopBootObserver();
-      if (this.video && this.onPlayHandler) {
-        this.video.removeEventListener('play', this.onPlayHandler);
-        this.video = null;
-        this.onPlayHandler = null;
-      }
+      this._detachVideo();
       if (this.captionObserver) { this.captionObserver.disconnect(); this.captionObserver = null; }
       if (this.playerObserver) { this.playerObserver.disconnect(); this.playerObserver = null; }
       if (this.player) {
@@ -3862,7 +4251,10 @@
       this.currentWord = '';
       this.currentTr = '';
       this.currentRead = '';
+      this._lookupPair = null;
+      this._lookupStudyLang = null;
       this.activeModal = null;
+      this._corruptToastTimer = null;
 
       const cfg = this.store.getConfig();
       I18n.init(cfg.uiLang);
@@ -3872,7 +4264,7 @@
         onSpeak: () => this.speakWord(),
         onToggleSave: () => this.toggleSaveWord(),
         onClose: () => this.unfreeze(true),
-        isSaved: text => this.store.hasWord(text, this.store.getPairKey()),
+        isSaved: text => this.store.hasWord(text, this._lookupPair || this.store.getPairKey()),
       }, cfg.theme);
       this.playerBar = new YouTubePlayerBar({
         onOpenVocab: () => this.openVocabularyModal(),
@@ -3911,7 +4303,8 @@
 
       this._unsubWords = this.store.subscribeWords((wordsMap, meta) => {
         if (this.popup.isOpen() && this.currentWord) {
-          this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+          const activePair = this._lookupPair || this.store.getPairKey();
+          this.popup.updateSaveButton(this.store.hasWord(this.currentWord, activePair));
         }
         if (meta?.external && this.activeModal instanceof VocabularyModal) {
           this.activeModal.syncExternalWords(wordsMap);
@@ -3920,12 +4313,14 @@
 
       this._lastUiLang = cfg.uiLang;
       this._lastStudyLang = cfg.studyLang;
+      this._lastNativeLang = cfg.nativeLang;
       this._unsubConfig = this.store.subscribeConfig((nextCfg, meta) => {
         if (!meta?.external) return;
         if (this.activeModal instanceof SettingsModal) return;
         this._applyConfig(nextCfg);
         if (this.popup.isOpen() && this.currentWord) {
-          this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+          const activePair = this._lookupPair || this.store.getPairKey();
+          this.popup.updateSaveButton(this.store.hasWord(this.currentWord, activePair));
         }
       });
 
@@ -3945,8 +4340,19 @@
     _applyConfig(cfg) {
       const uiChanged = this._lastUiLang !== cfg.uiLang;
       const studyChanged = this._lastStudyLang !== cfg.studyLang;
+      const nativeChanged = this._lastNativeLang !== cfg.nativeLang;
       this._lastUiLang = cfg.uiLang;
       this._lastStudyLang = cfg.studyLang;
+      this._lastNativeLang = cfg.nativeLang;
+
+      // Close open translation popup if the language pair changed so words are never saved to the wrong pair.
+      if ((studyChanged || nativeChanged) && (this.popup.isOpen() || this._lookupAc)) {
+        if (!this.activeModal && this.isFrozen) {
+          this.unfreeze(false);
+        } else {
+          this._dismissPopupOnly();
+        }
+      }
 
       this.applyTheme(cfg.theme);
       this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
@@ -3964,6 +4370,19 @@
         I18n.init(cfg.uiLang);
         this.updateLocalization();
       }
+    }
+
+    _dismissPopupOnly() {
+      this.activeReqId++;
+      if (this._lookupAc) {
+        this._lookupAc.abort();
+        this._lookupAc = null;
+      }
+      this.popup.close();
+      this.tts.stop();
+      this.overlay.clearHighlight();
+      this._lookupPair = null;
+      this._lookupStudyLang = null;
     }
 
     _mountPlayerUi(playerContainer) {
@@ -4011,10 +4430,7 @@
 
     setEnabled(enabled) {
       const saved = this.store.setEnabled(enabled);
-      if (!saved.enabled && this.isFrozen && !this.activeModal) {
-        this.unfreeze(true);
-      }
-      this.applyEnabledVisuals(saved.enabled);
+      this._applyConfig(saved);
       showToast(
         I18n.t(saved.enabled ? 'toast_enabled' : 'toast_disabled'),
         3500,
@@ -4026,10 +4442,14 @@
     _modalLifecycle() {
       return {
         onOpen: modal => {
+          if (this.popup.isOpen() || this._lookupAc) {
+            this._dismissPopupOnly();
+          }
           this.freeze(true);
           this.activeModal = modal;
         },
         onClose: (modal, { handoff = false, resumeVideo = true } = {}) => {
+          this.tts.stop();
           if (this.activeModal === modal) this.activeModal = null;
           if (!handoff) this.unfreeze(resumeVideo);
         },
@@ -4057,6 +4477,7 @@
         },
         onSave: nextCfg => {
           const saved = this.store.saveConfig(nextCfg);
+          this.transManager.resetProviderCooldown?.('deepl');
           this._applyConfig(saved);
         },
       });
@@ -4065,9 +4486,6 @@
     openVocabularyModal({ switchFromActive = false } = {}) {
       if (this.activeModal) {
         if (!switchFromActive || this.activeModal instanceof VocabularyModal) return;
-        if (this.activeModal instanceof SettingsModal && !this.activeModal._saved) {
-          this._applyConfig(this.store.getConfig());
-        }
         this.activeModal.close({ handoff: true, resumeVideo: false });
       }
       this.store.reloadWords();
@@ -4097,7 +4515,8 @@
     _notifyIfCorruptDictionary() {
       const corruptKey = this.store.getCorruptKey();
       if (corruptKey) {
-        setTimeout(() => {
+        this._corruptToastTimer = setTimeout(() => {
+          this._corruptToastTimer = null;
           showToast(I18n.t('corrupt_toast') + corruptKey, 20000, this.store.getConfig().theme, 'warn');
         }, 2000);
       }
@@ -4127,14 +4546,7 @@
 
     unfreeze(resumeVideo = true) {
       this.isFrozen = false;
-      this.activeReqId++;
-      if (this._lookupAc) {
-        this._lookupAc.abort();
-        this._lookupAc = null;
-      }
-      this.popup.close();
-      this.tts.stop();
-      this.overlay.clearHighlight();
+      this._dismissPopupOnly();
       if (resumeVideo && this.isPausedByScript) {
         this.youtube.resumeVideo();
       }
@@ -4145,19 +4557,21 @@
 
     speakWord() {
       const cfg = this.store.getConfig();
-      this.tts.speak(this.currentWord, cfg.studyLang, cfg.ttsOrder);
+      this.tts.speak(this.currentWord, this._lookupStudyLang || cfg.studyLang, cfg.ttsOrder);
     }
 
     toggleSaveWord() {
       if (!this.currentWord) return;
       const cfg = this.store.getConfig();
+      const pair = this._lookupPair || this.store.getPairKey();
+      const studyLang = this._lookupStudyLang || cfg.studyLang;
       const isSaved = this.store.toggleWord(
         this.currentWord,
         this.currentTr,
         this.currentRead,
-        DOM.joinLines(this.overlay.currentText.split('\n'), cfg.studyLang),
+        DOM.joinLines(this.overlay.currentText.split('\n'), studyLang),
         this.youtube.getCurrentVideoUrl(),
-        this.store.getPairKey()
+        pair
       );
       this.popup.updateSaveButton(isSaved);
     }
@@ -4174,13 +4588,15 @@
       this._lookupAc = ac;
 
       this.freeze(true);
+      const pair = this.store.getPairKey();
+      this._lookupPair = pair;
+      this._lookupStudyLang = cfg.studyLang;
       this.currentWord = query;
       this.currentTr = '';
       this.currentRead = '';
       this.popup.showLoading(query);
 
       const reqId = ++this.activeReqId;
-      const pair = this.store.getPairKey();
 
       try {
         const res = await this.transManager.translate(query, cfg, {
@@ -4196,14 +4612,19 @@
           this.store.enrichSavedWord(query, pair, { tr: res.main, read: res.translitSrc });
         }
       } catch (err) {
-        if (err instanceof HttpError && err.code === 'aborted') return;
-        if (reqId === this.activeReqId) this.popup.showError(query, err.message);
+        if ((err instanceof HttpError && err.code === 'aborted') || err?.name === 'AbortError') return;
+        if (reqId === this.activeReqId) this.popup.showError(query, err?.message || I18n.t('err_network'));
       } finally {
         if (this._lookupAc === ac) this._lookupAc = null;
       }
     }
 
     destroy() {
+      if (this._corruptToastTimer) {
+        clearTimeout(this._corruptToastTimer);
+        this._corruptToastTimer = null;
+      }
+      dismissToast();
       if (this.selectionController) {
         this.selectionController.destroy();
         this.selectionController = null;
@@ -4325,15 +4746,18 @@
       return this._wordsMap;
     }
 
-    _persistPairWords(list, pair) {
-      const freshMap = { ...this.reloadWords() };
+    _persistPairWords(list, pair, baseMap = null) {
+      if (!PAIR_RE.test(pair)) return false;
+      const freshMap = { ...(baseMap || this.reloadWords()) };
       freshMap[pair] = list;
       this.adapter.writeWords(freshMap);
       this._wordsMap = freshMap;
       this._emitWords({ external: false });
+      return true;
     }
 
     toggleWord(word, tr, read, ctx, url, pair) {
+      if (!PAIR_RE.test(pair)) return false;
       const cleanWord = normalizeWordText(word).slice(0, 500);
       if (!cleanWord) return false;
       const freshMap = this.reloadWords();
@@ -4356,12 +4780,12 @@
         });
         saved = true;
       }
-      this._persistPairWords(list, pair);
+      this._persistPairWords(list, pair, freshMap);
       return saved;
     }
 
     enrichSavedWord(word, pair, { tr, read }) {
-      if (!this.hasWord(word, pair)) return false;
+      if (!PAIR_RE.test(pair) || !this.hasWord(word, pair)) return false;
       const freshMap = this.reloadWords();
       const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x)) : [];
@@ -4372,22 +4796,24 @@
       let changed = false;
       if (!item.tr && tr) { item.tr = String(tr).trim().slice(0, 500); changed = true; }
       if (!item.read && read) { item.read = String(read).trim().slice(0, 300); changed = true; }
-      if (changed) this._persistPairWords(list, pair);
+      if (changed) this._persistPairWords(list, pair, freshMap);
       return changed;
     }
 
     deleteWord(word, pair) {
+      if (!PAIR_RE.test(pair)) return [];
       const freshMap = this.reloadWords();
       const list = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
         ? freshMap[pair].filter(x => isValidWord(x)) : [];
       const lang = studyLangFromPair(pair);
       const targetKey = normalizeWordKey(word, lang);
       const nextList = list.filter(x => normalizeWordKey(x.w, lang) !== targetKey);
-      this._persistPairWords(nextList, pair);
+      this._persistPairWords(nextList, pair, freshMap);
       return nextList;
     }
 
     clearWords(pair) {
+      if (!PAIR_RE.test(pair)) return;
       this._persistPairWords([], pair);
     }
 
@@ -4396,18 +4822,25 @@
      * from Userscript to Browser Extension) by merging non-duplicate words per pair.
      */
     importWordsBackup(rawBackup) {
-      const source = isPlainObject(rawBackup)
-        ? (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup)
-        : null;
-      if (!source) return { added: 0, skipped: 0, pairs: 0, valid: false };
+      if (!isPlainObject(rawBackup)) return { added: 0, skipped: 0, pairs: 0, valid: false };
+      const isOfficialEnvelope = rawBackup.format === 'yt-word-catcher-backup' && isPlainObject(rawBackup.words);
+      const source = isOfficialEnvelope
+        ? rawBackup.words
+        : (isPlainObject(rawBackup.words) ? rawBackup.words : rawBackup);
+
+      const validPairKeys = Object.keys(source).filter(k => PAIR_RE.test(k) && Array.isArray(source[k]));
+      if (!isOfficialEnvelope && validPairKeys.length === 0) {
+        return { added: 0, skipped: 0, pairs: 0, valid: false };
+      }
 
       const freshMap = { ...this.reloadWords() };
       let added = 0;
       let skipped = 0;
       let touchedPairs = 0;
+      const today = DOM.today();
+      const parseSafeUrl = rawUrl => DOM.parseSafeVideoUrl(rawUrl);
 
-      for (const pair of Object.keys(source)) {
-        if (!PAIR_RE.test(pair) || !Array.isArray(source[pair])) continue;
+      for (const pair of validPairKeys) {
         const lang = studyLangFromPair(pair);
         const existing = (Object.hasOwn(freshMap, pair) && Array.isArray(freshMap[pair]))
           ? freshMap[pair].filter(x => isValidWord(x))
@@ -4416,19 +4849,12 @@
         let pairAdded = 0;
 
         for (const entry of source[pair]) {
-          if (!isValidWord(entry)) { skipped++; continue; }
-          const cleanWord = normalizeWordText(entry.w).slice(0, 500);
-          const key = normalizeWordKey(cleanWord, lang);
+          const clean = sanitizeWordEntry(entry, { parseSafeUrl, defaultDate: today });
+          if (!clean) { skipped++; continue; }
+          const key = normalizeWordKey(clean.w, lang);
           if (!key || seen.has(key)) { skipped++; continue; }
           seen.add(key);
-          existing.push({
-            w: cleanWord,
-            tr: String(entry.tr || '').trim().slice(0, 500),
-            read: String(entry.read || '').trim().slice(0, 300),
-            ctx: String(entry.ctx || '').trim().slice(0, 500),
-            url: DOM.parseSafeVideoUrl(entry.url),
-            d: typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : DOM.today(),
-          });
+          existing.push(clean);
           added++;
           pairAdded++;
         }
@@ -4648,7 +5074,9 @@
       const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
 
       const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
-      const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
+      const lsMap = isPlainObject(lsRaw)
+        ? sanitizeWordsMap(lsRaw, { parseSafeUrl: u => DOM.parseSafeVideoUrl(u), defaultDate: DOM.today() })
+        : null;
       const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
 
       if (gmMap === null) {

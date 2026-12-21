@@ -145,7 +145,10 @@ body {
   border: 1px solid var(--ywc-brd);
   background: var(--ywc-panel);
   color: var(--ywc-fg);
-  font: 600 12px/1 inherit;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
 }

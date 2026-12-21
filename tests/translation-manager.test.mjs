@@ -174,4 +174,56 @@ describe('HttpClient & TranslationManager', () => {
     await tm.getProvider('mymemory').translate('你好', cfg);
     assert.ok(urls[1].includes('langpair=zh-CN|ru'));
   });
+
+  it('handles MyMemory string "200"/"403" status, Edge token validation & cached-token 401 retry, and cooldown reset', async () => {
+    let mmStatus = '200';
+    const mmClient = new HttpClient(opts => {
+      queueMicrotask(() => opts.onload({
+        status: 200,
+        responseText: JSON.stringify({ responseStatus: mmStatus, responseDetails: 'ERR', responseData: { translatedText: 'привет' } }),
+      }));
+      return { abort() {} };
+    });
+    const mmTm = new TranslationManager(mmClient, k => k);
+    const okRes = await mmTm.getProvider('mymemory').translate('hello', { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' });
+    assert.equal(okRes.main, 'привет');
+    mmStatus = '403';
+    await assert.rejects(mmTm.getProvider('mymemory').translate('hello', { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' }), /ERR/);
+
+    // Edge rejects HTML error page as token, and retries once when a previously cached token gets 401
+    let authReply = '<html>blocked</html>';
+    let translateCalls = 0;
+    const edgeClient = new HttpClient(opts => {
+      if (opts.url.includes('edge.microsoft.com/translate/auth')) {
+        queueMicrotask(() => opts.onload({ status: 200, responseText: authReply }));
+      } else {
+        translateCalls++;
+        if (translateCalls === 1) {
+          queueMicrotask(() => opts.onload({ status: 401, responseText: '' }));
+        } else {
+          queueMicrotask(() => opts.onload({ status: 200, responseText: JSON.stringify([{ translations: [{ text: 'мир' }] }]) }));
+        }
+      }
+      return { abort() {} };
+    });
+    const edgeTm = new TranslationManager(edgeClient, k => k);
+    const edge = edgeTm.getProvider('edge');
+    await assert.rejects(edge.translate('world', { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' }), /err_ms_token/);
+    assert.equal(edge.token.val, '');
+
+    // Seed a cached token -> first request 401s -> automatically refreshes token and succeeds on retry
+    authReply = 'fresh.jwt.token-2';
+    edge.token = { val: 'stale.jwt.token-1', exp: Date.now() + 60_000 };
+    const retried = await edge.translate('world', { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' });
+    assert.equal(retried.main, 'мир');
+    assert.equal(edge.token.val, 'fresh.jwt.token-2');
+    assert.equal(translateCalls, 2);
+
+    // resetProviderCooldown clears DeepL cooldown immediately
+    const deepl = edgeTm.getProvider('deepl');
+    deepl.setCooldown(30_000);
+    assert.equal(deepl.isAvailable({ ...DEFAULT_CONFIG, deeplKey: 'abc-123:fx' }), false);
+    edgeTm.resetProviderCooldown('deepl');
+    assert.equal(deepl.isAvailable({ ...DEFAULT_CONFIG, deeplKey: 'abc-123:fx' }), true);
+  });
 });

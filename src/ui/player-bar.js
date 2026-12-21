@@ -10,6 +10,7 @@ export class YouTubePlayerBar {
 
   initButtons() {
     this.btnVocab = DOM.el('button', 'ytp-button ywc-ytp-btn');
+    this.btnVocab.type = 'button';
     this.btnVocab.appendChild(DOM.svg(DOM.icons.book, '0 0 24 24', 26));
     this.btnVocab.onclick = e => {
       e.preventDefault();

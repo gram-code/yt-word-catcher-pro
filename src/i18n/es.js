@@ -1,6 +1,6 @@
 export const LOCALE_ES = {
   btn_speak: 'Pronunciar', btn_save: 'Guardar palabra', btn_settings: 'Ajustes',
-  btn_close: 'Cerrar', btn_done: 'Listo', btn_save_cfg: 'Guardar', btn_cancel: 'Cancelar',
+  btn_close: 'Cerrar', btn_save_cfg: 'Guardar', btn_cancel: 'Cancelar',
   btn_copy: '📋 Copiar', btn_copied: 'Copiado ✓',
   btn_dl_anki: '💾 Mazo Anki (.txt)', btn_dl_all: '📦 Exportar todo (.zip)',
   btn_clear_vocab: '🗑️ Vaciar mazo',
@@ -14,7 +14,6 @@ export const LOCALE_ES = {
   pop_alt_label: 'Sinónimos',
 
   ytp_vocab_title: 'Vocabulario y tarjetas (YWC)',
-  ytp_settings_title: 'Configuración del traductor (YWC)',
 
   settings_title: 'Configuración',
   tab_interface: '🎨 Aspecto visual',
@@ -40,7 +39,6 @@ export const LOCALE_ES = {
   tts_google_hint: 'Pronunciación fluida y natural (en línea).',
   tts_os: 'Voz del sistema',
   tts_os_hint: 'Sintetizador integrado del dispositivo (offline).',
-  deepl_key_label: 'Clave API de DeepL (Free o Pro)',
   deepl_hint_prefix: 'Las claves Free terminan en ', deepl_hint_bold: ':fx',
   deepl_hint_suffix: '. Las cuentas Pro se detectan automáticamente.',
   deepl_privacy_note: 'Se guarda localmente en el navegador o gestor de scripts y se envía únicamente a la API de DeepL.',
@@ -63,6 +61,7 @@ export const LOCALE_ES = {
   err_unavailable: 'temporalmente en pausa (límite o sin clave)',
   err_ms_token: 'Sesión de Microsoft caducada',
   err_deepl_key: 'Falta la clave API de DeepL',
+  err_deepl_key_invalid: 'Formato de clave DeepL no válido (solo letras ASCII, dígitos, guiones y :fx opcional).',
   err_quota: 'Límite de solicitudes alcanzado',
 
   pos_noun: 'sustantivo', pos_verb: 'verbo', pos_adj: 'adjetivo', pos_adv: 'adverbio',
@@ -79,7 +78,6 @@ export const LOCALE_ES = {
   btn_dl_json: '💾 Copia (.json)', btn_import_json: '📥 Importar (.json)',
   import_ok: 'Importadas', import_skipped: 'omitidas', import_err: 'Archivo JSON de respaldo no válido.',
   vocab_empty: 'No hay palabras en este par de idiomas. Haz clic en una palabra y pulsa ⭐ para añadirla.',
-  pair_select_title: 'Par lingüístico actual',
   card_trans_shown: '(traducción visible)', card_check_hint: '(clic para comprobar)',
   watch_moment: '▶ Ver contexto en el video ↗',
   card_subhint: 'Atajos: Espacio = Voltear, S = Escuchar, ← / → = Navegar (Alt+Shift+Y alterna subtítulos)',
@@ -93,4 +91,11 @@ export const LOCALE_ES = {
   menu_settings: '⚙ Configuración de subtítulos',
   menu_vocab: '📒 Vocabulario y tarjetas',
   menu_toggle: '🔀 Activar / desactivar subtítulos',
+
+  popup_vocab_short: 'Vocabulario',
+  popup_open_dashboard: 'Vocabulario y Ajustes se abrirán en una pestaña dedicada.',
+  popup_reload_needed: 'Recarga esta pestaña de YouTube para activar los subtítulos interactivos.',
+  popup_reload_btn: 'Recargar pestaña de YouTube',
+  popup_perms_needed: 'Concede permisos de sitio para YouTube y traductores para activar la extensión.',
+  popup_perms_btn: 'Conceder permisos',
 };

@@ -1,6 +1,6 @@
-import { ALLOWED_API_HOSTS, STORAGE_KEYS } from '../../src/config/constants.js';
+import { ALLOWED_API_HOSTS, ALLOWED_API_PATHS, DEEPL_STORED_SENTINEL, STORAGE_KEYS } from '../../src/config/constants.js';
 import { isValidDeepLKey } from '../../src/domain/schema.js';
-import { getExtensionApi, storageGet } from './browser-api.js';
+import { getExtensionApi, storageGet, storageSet, updateSessionRules } from './browser-api.js';
 
 const ALLOWED_HOST_SET = new Set(ALLOWED_API_HOSTS);
 const DEEPL_HOSTS = new Set(['api-free.deepl.com', 'api.deepl.com']);
@@ -10,6 +10,8 @@ const AUTH_ALLOWED_HOSTS = new Set([
   'api.deepl.com',
 ]);
 const ALLOWED_METHODS = new Set(['GET', 'POST']);
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const TTS_DNR_RULE_ID = 1;
 
 export function bytesToBase64(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -36,8 +38,19 @@ export function validateProxyRequest(msg) {
   }
 
   const host = parsed.hostname.toLowerCase();
-  if (parsed.protocol !== 'https:' || !ALLOWED_HOST_SET.has(host)) {
+  if (
+    parsed.protocol !== 'https:'
+    || !ALLOWED_HOST_SET.has(host)
+    || parsed.port !== ''
+    || parsed.username !== ''
+    || parsed.password !== ''
+  ) {
     return { ok: false, error: 'Disallowed host' };
+  }
+
+  const allowedPaths = Object.hasOwn(ALLOWED_API_PATHS, host) ? ALLOWED_API_PATHS[host] : [];
+  if (!allowedPaths.some(prefix => parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`))) {
+    return { ok: false, error: 'Disallowed path' };
   }
 
   const cleanHeaders = {};
@@ -72,26 +85,71 @@ export function validateProxyRequest(msg) {
 async function defaultReadStoredDeepLKey(api) {
   if (!api?.storage?.local) return '';
   try {
-    const data = await storageGet(api, [STORAGE_KEYS.CONFIG]);
-    let raw = data?.[STORAGE_KEYS.CONFIG];
-    if (typeof raw === 'string') {
-      try { raw = JSON.parse(raw); } catch { raw = null; }
+    const data = await storageGet(api, [STORAGE_KEYS.DEEPL_KEY, STORAGE_KEYS.CONFIG]);
+    const dedicated = typeof data?.[STORAGE_KEYS.DEEPL_KEY] === 'string'
+      ? data[STORAGE_KEYS.DEEPL_KEY].trim()
+      : '';
+    if (isValidDeepLKey(dedicated)) return dedicated;
+
+    // Fallback + one-time migration from legacy v11 STORAGE_KEYS.CONFIG.deeplKey
+    let rawCfg = data?.[STORAGE_KEYS.CONFIG];
+    if (typeof rawCfg === 'string') {
+      try { rawCfg = JSON.parse(rawCfg); } catch { rawCfg = null; }
     }
-    const key = typeof raw?.deeplKey === 'string' ? raw.deeplKey.trim() : '';
-    return isValidDeepLKey(key) ? key : '';
+    const legacyKey = typeof rawCfg?.deeplKey === 'string' ? rawCfg.deeplKey.trim() : '';
+    if (isValidDeepLKey(legacyKey)) {
+      const migratedCfg = { ...rawCfg, deeplKey: DEEPL_STORED_SENTINEL };
+      storageSet(api, {
+        [STORAGE_KEYS.DEEPL_KEY]: legacyKey,
+        [STORAGE_KEYS.CONFIG]: migratedCfg,
+      }).catch(() => {});
+      return legacyKey;
+    }
+    return '';
   } catch {
     return '';
   }
+}
+
+export function buildTtsRefererSessionRule() {
+  return {
+    id: TTS_DNR_RULE_ID,
+    priority: 1,
+    action: {
+      type: 'modifyHeaders',
+      requestHeaders: [
+        {
+          header: 'Referer',
+          operation: 'set',
+          value: 'https://translate.google.com/',
+        },
+      ],
+    },
+    condition: {
+      urlFilter: '||translate.google.com/translate_tts',
+      resourceTypes: ['xmlhttprequest', 'other'],
+      // Scope strictly to non-tab (extension background worker/page) requests.
+      tabIds: [-1],
+    },
+  };
 }
 
 export function createBackgroundController({
   fetchImpl = globalThis.fetch,
   runtimeId = '',
   readStoredDeepLKey = null,
+  ensureTtsRule = null,
 } = {}) {
   const inFlight = new Map();
 
-  async function executeHttp(msg) {
+  function scopeRequestId(sender, rawReqId) {
+    if (typeof rawReqId !== 'string' || !rawReqId) return '';
+    const tabPart = sender?.tab && typeof sender.tab.id === 'number' ? sender.tab.id : 'ext';
+    const framePart = typeof sender?.frameId === 'number' ? sender.frameId : 0;
+    return `${tabPart}:${framePart}:${rawReqId}`;
+  }
+
+  async function executeHttp(msg, sender) {
     const checked = validateProxyRequest(msg);
     if (!checked.ok) {
       return { ok: false, errorCode: 'network', errorMessage: checked.error };
@@ -99,6 +157,10 @@ export function createBackgroundController({
 
     let targetUrl = checked.url;
     const headers = { ...checked.headers };
+
+    if (checked.host === 'translate.google.com' && typeof ensureTtsRule === 'function') {
+      try { await ensureTtsRule(); } catch {}
+    }
 
     if (checked.useStoredDeepLKey) {
       const storedKey = readStoredDeepLKey ? await readStoredDeepLKey() : '';
@@ -111,7 +173,7 @@ export function createBackgroundController({
       headers.Authorization = `DeepL-Auth-Key ${storedKey}`;
     }
 
-    const reqId = typeof msg.requestId === 'string' ? msg.requestId : '';
+    const reqId = scopeRequestId(sender, msg.requestId);
     const ac = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -128,14 +190,23 @@ export function createBackgroundController({
         body: checked.body,
         credentials: 'omit',
         cache: 'no-store',
+        redirect: 'error',
         signal: ac.signal,
       });
+
+      const contentLen = Number(res.headers?.get?.('content-length') || 0);
+      if (Number.isFinite(contentLen) && contentLen > MAX_RESPONSE_BYTES) {
+        return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
+      }
 
       if (checked.responseType === 'arraybuffer') {
         if (!res.ok) {
           return { ok: false, status: res.status, responseBase64: '' };
         }
         const buf = await res.arrayBuffer();
+        if (buf.byteLength > MAX_RESPONSE_BYTES) {
+          return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
+        }
         return {
           ok: true,
           status: res.status,
@@ -143,6 +214,9 @@ export function createBackgroundController({
         };
       }
       const responseText = await res.text();
+      if (responseText.length > MAX_RESPONSE_BYTES) {
+        return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
+      }
       return {
         ok: res.ok,
         status: res.status,
@@ -171,16 +245,17 @@ export function createBackgroundController({
     if (!msg || typeof msg !== 'object') return null;
 
     if (msg.type === 'ywc:http-abort') {
-      const ac = typeof msg.requestId === 'string' ? inFlight.get(msg.requestId) : null;
+      const reqId = scopeRequestId(sender, msg.requestId);
+      const ac = reqId ? inFlight.get(reqId) : null;
       if (ac) {
-        inFlight.delete(msg.requestId);
+        inFlight.delete(reqId);
         ac.abort();
       }
       return Promise.resolve({ ok: true });
     }
 
     if (msg.type === 'ywc:http') {
-      return executeHttp(msg);
+      return executeHttp(msg, sender);
     }
 
     return null;
@@ -194,10 +269,29 @@ export function createBackgroundController({
 
 const extApi = getExtensionApi();
 if (extApi?.runtime?.onMessage?.addListener) {
+  let ttsRulePromise = null;
+  const ensureTtsRule = () => {
+    if (!extApi?.declarativeNetRequest?.updateSessionRules) return Promise.resolve();
+    if (!ttsRulePromise) {
+      ttsRulePromise = updateSessionRules(extApi, {
+        removeRuleIds: [TTS_DNR_RULE_ID],
+        addRules: [buildTtsRefererSessionRule()],
+      }).catch(() => {
+        ttsRulePromise = null;
+      });
+    }
+    return ttsRulePromise;
+  };
+
+  ensureTtsRule();
+  extApi.runtime.onInstalled?.addListener?.(() => { ttsRulePromise = null; ensureTtsRule(); });
+  extApi.runtime.onStartup?.addListener?.(() => { ttsRulePromise = null; ensureTtsRule(); });
+
   const controller = createBackgroundController({
     fetchImpl: globalThis.fetch.bind(globalThis),
     runtimeId: extApi.runtime.id || '',
     readStoredDeepLKey: () => defaultReadStoredDeepLKey(extApi),
+    ensureTtsRule,
   });
 
   extApi.runtime.onMessage.addListener((msg, sender, sendResponse) => {

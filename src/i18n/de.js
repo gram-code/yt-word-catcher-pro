@@ -1,6 +1,6 @@
 export const LOCALE_DE = {
   btn_speak: 'Anhören', btn_save: 'Wort merken', btn_settings: 'Einstellungen',
-  btn_close: 'Schließen', btn_done: 'Fertig', btn_save_cfg: 'Speichern', btn_cancel: 'Abbrechen',
+  btn_close: 'Schließen', btn_save_cfg: 'Speichern', btn_cancel: 'Abbrechen',
   btn_copy: '📋 Kopieren', btn_copied: 'Kopiert ✓',
   btn_dl_anki: '💾 Anki-Deck (.txt)', btn_dl_all: '📦 Alle Decks (.zip)',
   btn_clear_vocab: '🗑️ Vokabeln löschen',
@@ -14,7 +14,6 @@ export const LOCALE_DE = {
   pop_alt_label: 'Synonyme',
 
   ytp_vocab_title: 'Wortschatz & Karteikarten (YWC)',
-  ytp_settings_title: 'Untertitel-Einstellungen (YWC)',
 
   settings_title: 'Einstellungen',
   tab_interface: '🎨 Erscheinungsbild',
@@ -40,7 +39,6 @@ export const LOCALE_DE = {
   tts_google_hint: 'Natürliche und flüssige Online-Aussprache.',
   tts_os: 'Systemstimme',
   tts_os_hint: 'Lokale Sprachausgabe des Geräts (offline verfügbar).',
-  deepl_key_label: 'DeepL API-Schlüssel (Free oder Pro)',
   deepl_hint_prefix: 'Kostenlose Schlüssel enden auf ', deepl_hint_bold: ':fx',
   deepl_hint_suffix: '. Pro-Abonnements werden automatisch erkannt.',
   deepl_privacy_note: 'Wird lokal im Browser-/Skriptspeicher gesichert und ausschließlich an die DeepL API gesendet.',
@@ -63,6 +61,7 @@ export const LOCALE_DE = {
   err_unavailable: 'vorübergehend pausiert (Limit oder Key fehlt)',
   err_ms_token: 'Microsoft-Sitzung abgelaufen',
   err_deepl_key: 'DeepL-Schlüssel ist nicht hinterlegt',
+  err_deepl_key_invalid: 'Ungültiges DeepL-Schlüsselformat (nur ASCII-Buchstaben, Ziffern, Bindestriche und optional :fx).',
   err_quota: 'Tageskontingent erschöpft',
 
   pos_noun: 'Substantiv', pos_verb: 'Verb', pos_adj: 'Adjektiv', pos_adv: 'Adverb',
@@ -79,7 +78,6 @@ export const LOCALE_DE = {
   btn_dl_json: '💾 Backup (.json)', btn_import_json: '📥 Import (.json)',
   import_ok: 'Importiert', import_skipped: 'übersprungen', import_err: 'Ungültige JSON-Backup-Datei.',
   vocab_empty: 'Für dieses Sprachenpaar sind noch keine Vokabeln gespeichert. Klicke auf ein Wort und drücke ⭐.',
-  pair_select_title: 'Aktuelles Sprachenpaar',
   card_trans_shown: '(Übersetzung aufgedeckt)', card_check_hint: '(Klicken zum Aufdecken)',
   watch_moment: '▶ Szene im Video ansehen ↗',
   card_subhint: 'Tasten: Leertaste = Umdrehen, S = Anhören, ← / → = Wechseln (Alt+Shift+Y schaltet um)',
@@ -93,4 +91,11 @@ export const LOCALE_DE = {
   menu_settings: '⚙ Untertitel & Übersetzung',
   menu_vocab: '📒 Wortschatz & Karteikarten',
   menu_toggle: '🔀 Untertitel umschalten (Ein / Aus)',
+
+  popup_vocab_short: 'Wortschatz',
+  popup_open_dashboard: 'Wortschatz und Einstellungen öffnen sich in einem eigenen Tab.',
+  popup_reload_needed: 'Lade diesen YouTube-Tab neu, um interaktive Untertitel zu aktivieren.',
+  popup_reload_btn: 'YouTube-Tab neu laden',
+  popup_perms_needed: 'Erteile Website-Berechtigungen für YouTube und Übersetzer.',
+  popup_perms_btn: 'Berechtigungen erteilen',
 };

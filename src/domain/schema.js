@@ -4,6 +4,7 @@ import {
   DEEPL_STORED_SENTINEL,
   FONT_ALLOWLIST,
   LANGUAGES,
+  PAIR_RE,
   THEMES,
   UI_LANGS,
 } from '../config/constants.js';
@@ -84,6 +85,7 @@ export function applyLegacyConfigFields(rawStored) {
   if (!Array.isArray(stored.providerOrder)) {
     stored.providerOrder = buildProviderOrder(stored.primary);
   }
+  delete stored.primary;
   if (stored.ttsProvider !== undefined) {
     stored.ttsOrder = stored.ttsProvider === 'os' ? ['os', 'google'] : ['google', 'os'];
     delete stored.ttsProvider;
@@ -115,37 +117,42 @@ export function detectInitialLanguages(browserLang) {
 }
 
 export function sanitizeConfig(input) {
-  const cfg = { ...DEFAULT_CONFIG, ...(isPlainObject(input) ? input : {}) };
+  const src = isPlainObject(input) ? input : {};
   const num = (v, min, max, dflt) => {
     const n = Number(v);
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
   };
 
-  cfg.enabled = typeof cfg.enabled === 'boolean' ? cfg.enabled : DEFAULT_CONFIG.enabled;
-  cfg.fontSize = num(cfg.fontSize, 14, 60, DEFAULT_CONFIG.fontSize);
-  cfg.bgOpacity = num(cfg.bgOpacity, 0, 100, DEFAULT_CONFIG.bgOpacity);
-  cfg.bottomOffset = num(cfg.bottomOffset, 0, 400, DEFAULT_CONFIG.bottomOffset);
+  // Construct strictly from known schema keys so unknown/untrusted properties are dropped.
+  const cfg = {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
+    studyLang: Object.hasOwn(LANGUAGES, src.studyLang) ? src.studyLang : DEFAULT_CONFIG.studyLang,
+    nativeLang: Object.hasOwn(LANGUAGES, src.nativeLang) ? src.nativeLang : DEFAULT_CONFIG.nativeLang,
+    uiLang: UI_LANGS.includes(src.uiLang) ? src.uiLang : DEFAULT_CONFIG.uiLang,
+    theme: Object.hasOwn(THEMES, src.theme) ? src.theme : DEFAULT_CONFIG.theme,
+    ttsOrder: sanitizeTtsOrder(src.ttsOrder),
+    providerOrder: [...DEFAULT_CONFIG.providerOrder],
+    fontSize: num(src.fontSize, 14, 60, DEFAULT_CONFIG.fontSize),
+    fontFamily: (typeof src.fontFamily === 'string' && FONT_ALLOWLIST.has(src.fontFamily))
+      ? src.fontFamily
+      : DEFAULT_CONFIG.fontFamily,
+    bgOpacity: num(src.bgOpacity, 0, 100, DEFAULT_CONFIG.bgOpacity),
+    deeplKey: '',
+    bottomOffset: num(src.bottomOffset, 0, 400, DEFAULT_CONFIG.bottomOffset),
+    _updatedAt: readTimestamp(src._updatedAt),
+  };
 
-  if (typeof cfg.fontFamily !== 'string' || !FONT_ALLOWLIST.has(cfg.fontFamily)) {
-    cfg.fontFamily = DEFAULT_CONFIG.fontFamily;
-  }
-
-  if (!UI_LANGS.includes(cfg.uiLang)) cfg.uiLang = 'en';
-  if (!Object.hasOwn(LANGUAGES, cfg.studyLang)) cfg.studyLang = 'en';
-  if (!Object.hasOwn(LANGUAGES, cfg.nativeLang)) cfg.nativeLang = 'en';
   if (cfg.studyLang === cfg.nativeLang) {
     cfg.studyLang = cfg.nativeLang === 'en' ? 'es' : 'en';
   }
 
-  const rawKey = typeof cfg.deeplKey === 'string' ? cfg.deeplKey.trim() : '';
+  const rawKey = typeof src.deeplKey === 'string' ? src.deeplKey.trim() : '';
   cfg.deeplKey = isConfiguredDeepLKey(rawKey) ? rawKey : '';
 
   const knownProviders = DEFAULT_CONFIG.providerOrder;
-  if (!Array.isArray(cfg.providerOrder)) {
-    cfg.providerOrder = [...knownProviders];
-  } else {
+  if (Array.isArray(src.providerOrder)) {
     const seen = new Set();
-    cfg.providerOrder = cfg.providerOrder.filter(id => {
+    cfg.providerOrder = src.providerOrder.filter(id => {
       if (typeof id !== 'string' || !knownProviders.includes(id) || seen.has(id)) return false;
       seen.add(id);
       return true;
@@ -155,10 +162,44 @@ export function sanitizeConfig(input) {
     });
   }
 
-  if (!Object.hasOwn(THEMES, cfg.theme)) cfg.theme = DEFAULT_CONFIG.theme;
-  cfg.ttsOrder = sanitizeTtsOrder(cfg.ttsOrder);
-  cfg._updatedAt = readTimestamp(cfg._updatedAt);
   return cfg;
+}
+
+export function sanitizeWordEntry(entry, { parseSafeUrl, defaultDate = '' } = {}) {
+  if (!isValidWord(entry)) return null;
+  const cleanWord = normalizeWordText(entry.w).slice(0, 500);
+  if (!cleanWord) return null;
+  const url = typeof parseSafeUrl === 'function' ? parseSafeUrl(entry.url) : '';
+  const d = typeof entry.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.d) ? entry.d : defaultDate;
+  return {
+    w: cleanWord,
+    tr: String(entry.tr || '').trim().slice(0, 500),
+    read: String(entry.read || '').trim().slice(0, 300),
+    ctx: String(entry.ctx || '').trim().slice(0, 500),
+    url,
+    d,
+  };
+}
+
+export function sanitizeWordsMap(rawMap, { parseSafeUrl, defaultDate = '' } = {}) {
+  if (!isPlainObject(rawMap)) return {};
+  const out = {};
+  for (const pair of Object.keys(rawMap)) {
+    if (!PAIR_RE.test(pair) || !Array.isArray(rawMap[pair])) continue;
+    const lang = studyLangFromPair(pair);
+    const seen = new Set();
+    const list = [];
+    for (const entry of rawMap[pair]) {
+      const clean = sanitizeWordEntry(entry, { parseSafeUrl, defaultDate });
+      if (!clean) continue;
+      const key = normalizeWordKey(clean.w, lang);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push(clean);
+    }
+    out[pair] = list;
+  }
+  return out;
 }
 
 export function stripConfigSecrets(cfg) {

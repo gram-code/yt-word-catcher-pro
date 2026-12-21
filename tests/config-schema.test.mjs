@@ -7,6 +7,7 @@ import {
   detectInitialLanguages,
   isValidDeepLKey,
   sanitizeConfig,
+  sanitizeWordsMap,
   stripConfigSecrets,
 } from '../src/domain/schema.js';
 
@@ -97,5 +98,30 @@ describe('config-schema', () => {
     assert.deepEqual(detectInitialLanguages('ru-RU'), { uiLang: 'ru', nativeLang: 'ru', studyLang: 'en' });
     assert.deepEqual(detectInitialLanguages('en-US'), { uiLang: 'en', nativeLang: 'en', studyLang: 'es' });
     assert.deepEqual(detectInitialLanguages('ja-JP'), { uiLang: 'en', nativeLang: 'ja', studyLang: 'en' });
+  });
+
+  it('drops unknown/untrusted properties in sanitizeConfig and sanitizes words maps strictly', () => {
+    const clean = sanitizeConfig({
+      studyLang: 'ja',
+      nativeLang: 'ru',
+      primary: 'deepl',
+      injectedProp: 'evil',
+      hugeJunk: 'x'.repeat(1000),
+    });
+    assert.equal(Object.hasOwn(clean, 'primary'), false);
+    assert.equal(Object.hasOwn(clean, 'injectedProp'), false);
+    assert.equal(Object.hasOwn(clean, 'hugeJunk'), false);
+
+    const safeMap = sanitizeWordsMap({
+      '../../evil': [{ w: 'bad', tr: 'x' }],
+      'tr-en': [
+        { w: 'İstanbul', tr: 'Istanbul', read: '', ctx: '', url: 'javascript:alert(1)', d: 'bad-date' },
+        { w: 'istanbul', tr: 'dup', read: '', ctx: '', url: '', d: '2026-12-21' },
+      ],
+    }, { parseSafeUrl: u => (u.startsWith('https://youtu.be/') ? u : ''), defaultDate: '2026-12-21' });
+    assert.deepEqual(Object.keys(safeMap), ['tr-en']);
+    assert.equal(safeMap['tr-en'].length, 1);
+    assert.equal(safeMap['tr-en'][0].url, '');
+    assert.equal(safeMap['tr-en'][0].d, '2026-12-21');
   });
 });

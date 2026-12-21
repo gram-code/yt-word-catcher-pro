@@ -15,12 +15,14 @@ export class ZipWriter {
     this.files = [];
   }
 
-  add(filename, content) {
+  add(filename, content, { method = 0, compressedData = null } = {}) {
     const data = content instanceof Uint8Array
       ? content
       : new TextEncoder().encode(String(content ?? ''));
     const nameBytes = new TextEncoder().encode(filename);
-    this.files.push({ nameBytes, data });
+    const payload = (method === 8 && compressedData instanceof Uint8Array) ? compressedData : data;
+    const finalMethod = (method === 8 && compressedData instanceof Uint8Array) ? 8 : 0;
+    this.files.push({ nameBytes, data, payload, method: finalMethod });
   }
 
   static crc32(buf) {
@@ -35,23 +37,29 @@ export class ZipWriter {
     const fileParts = [];
     const cdParts = [];
     let offset = 0;
+    // Valid deterministic DOS date: 1980-01-01 (day=1, month=1, year=0 -> 0x0021).
+    const dosTime = 0x0000;
+    const dosDate = 0x0021;
 
     for (const f of this.files) {
       const crc = ZipWriter.crc32(f.data);
-      const size = f.data.length;
+      const rawSize = f.data.length;
+      const compSize = f.payload.length;
 
       const lh = new Uint8Array(30);
       const lv = new DataView(lh.buffer);
       lv.setUint32(0, 0x04034b50, true);
       lv.setUint16(4, 20, true);
       lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
-      lv.setUint16(8, 0, true);
+      lv.setUint16(8, f.method, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
       lv.setUint32(14, crc, true);
-      lv.setUint32(18, size, true);
-      lv.setUint32(22, size, true);
+      lv.setUint32(18, compSize, true);
+      lv.setUint32(22, rawSize, true);
       lv.setUint16(26, f.nameBytes.length, true);
 
-      fileParts.push(lh, f.nameBytes, f.data);
+      fileParts.push(lh, f.nameBytes, f.payload);
 
       const cd = new Uint8Array(46);
       const cv = new DataView(cd.buffer);
@@ -59,15 +67,17 @@ export class ZipWriter {
       cv.setUint16(4, 20, true);
       cv.setUint16(6, 20, true);
       cv.setUint16(8, 0x0800, true); // UTF-8 filename flag
-      cv.setUint16(10, 0, true);
+      cv.setUint16(10, f.method, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
       cv.setUint32(16, crc, true);
-      cv.setUint32(20, size, true);
-      cv.setUint32(24, size, true);
+      cv.setUint32(20, compSize, true);
+      cv.setUint32(24, rawSize, true);
       cv.setUint16(28, f.nameBytes.length, true);
       cv.setUint32(42, offset, true);
 
       cdParts.push(cd, f.nameBytes);
-      offset += 30 + f.nameBytes.length + size;
+      offset += 30 + f.nameBytes.length + compSize;
     }
 
     const cdOffset = offset;

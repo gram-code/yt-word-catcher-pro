@@ -107,3 +107,8 @@ export function permissionsRequest(api, permissions) {
   if (!api?.permissions?.request) return Promise.resolve(true);
   return callApi(api, api.permissions, 'request', [permissions]);
 }
+
+export function updateSessionRules(api, options) {
+  if (!api?.declarativeNetRequest?.updateSessionRules) return Promise.resolve();
+  return callApi(api, api.declarativeNetRequest, 'updateSessionRules', [options]);
+}

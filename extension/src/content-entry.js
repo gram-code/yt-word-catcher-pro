@@ -6,12 +6,10 @@ import { getExtensionApi } from './browser-api.js';
 import { createExtensionHttpTransport } from './extension-http-transport.js';
 import { ExtensionStorageAdapter } from './extension-storage-adapter.js';
 
-async function bootExtensionContent() {
-  if (typeof window !== 'undefined' && window.__YWC_EXTENSION_BOOTED__) return;
+export async function bootExtensionContent({ api = getExtensionApi(), force = false } = {}) {
+  if (!force && typeof window !== 'undefined' && window.__YWC_EXTENSION_BOOTED__) return null;
+  if (!api) return null;
   if (typeof window !== 'undefined') window.__YWC_EXTENSION_BOOTED__ = true;
-
-  const api = getExtensionApi();
-  if (!api) return;
 
   const storageAdapter = new ExtensionStorageAdapter({ api });
   await storageAdapter.init();
@@ -56,6 +54,10 @@ async function bootExtensionContent() {
     speechSynthesis.getVoices();
     speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices());
   } catch {}
+
+  return { app, store, storageAdapter };
 }
 
-bootExtensionContent();
+if (typeof window !== 'undefined' && getExtensionApi()) {
+  bootExtensionContent();
+}

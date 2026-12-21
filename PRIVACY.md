@@ -9,7 +9,7 @@ YT Word Catcher Pro is an open-source, zero-analytics YouTube subtitle translato
 
 ## 2. Data Stored Locally on Your Device
 All application data is stored locally inside your browser:
-- **Browser extensions (Chrome, Firefox):** Preferences, saved vocabulary words, subtitle context snippets, YouTube timestamp links, and your optional DeepL API key are stored exclusively in `browser.storage.local` (isolated from web pages). Your DeepL API key is injected only by the extension background worker and is never exposed to YouTube page scripts.
+- **Browser extensions (Chrome, Firefox):** Preferences, saved vocabulary words, subtitle context snippets, and YouTube timestamp links are stored locally in `browser.storage.local` (isolated from web pages). Your optional DeepL API key is stored in a dedicated `browser.storage.local` key separate from general settings, is never held in content-script runtime cache or modal DOM, and is injected into DeepL API requests solely by the extension background worker.
 - **Userscript (Tampermonkey / Violentmonkey):** Data is stored in your userscript manager storage (`GM_getValue`/`GM_setValue`), with a `localStorage` resilience mirror on `youtube.com` for non-sensitive preferences and vocabulary. **Your DeepL API key is never written to `localStorage`.**
 
 ## 3. Data Sent to Third-Party Translation & TTS Providers
@@ -27,7 +27,7 @@ No YouTube account cookies, watch history, or non-selected page content are ever
 
 ## 4. Permissions Justification (Browser Extensions)
 - `storage`: Save your settings, vocabulary, and optional DeepL API key locally.
-- `declarativeNetRequestWithHostAccess`: Set the `Referer` header exclusively on `translate.google.com/translate_tts` audio requests.
+- `declarativeNetRequestWithHostAccess`: Register a session-scoped rule limited strictly to non-tab extension background requests (`tabIds: [-1]`) to set the `Referer` header exclusively on `translate.google.com/translate_tts` audio requests without affecting any browser tabs.
 - `host_permissions`: Limited strictly to `youtube.com` (to render interactive subtitles) and the 7 external translation/TTS endpoints listed above.
 
 ## 5. Contact & Source Code

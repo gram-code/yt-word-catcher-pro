@@ -10,6 +10,7 @@ import { StyleInjector } from './styles.js';
 export class BaseModal {
   constructor(titleText, lifecycle = {}) {
     this._lifecycle = lifecycle;
+    this._prevActiveElement = (typeof document !== 'undefined' && document.activeElement) ? document.activeElement : null;
     this._lifecycle.onOpen?.(this);
 
     this.prevBodyOverflow = document.body.style.overflow;
@@ -37,6 +38,7 @@ export class BaseModal {
 
     this.actionsWrap = DOM.el('div', 'ywc-modal-actions');
     this.btnX = DOM.el('button', 'ywc-btn', '❌');
+    this.btnX.type = 'button';
     this.btnX.title = I18n.t('btn_close');
     this.btnX.setAttribute('aria-label', I18n.t('btn_close'));
     this.actionsWrap.appendChild(this.btnX);
@@ -130,7 +132,14 @@ export class BaseModal {
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
     const insideModal = path.includes(this.modal) || path.includes(this.host);
     if (!insideModal) {
-      if (['Space', 'KeyK', 'KeyJ', 'KeyL', 'KeyF', 'KeyT', 'KeyC', 'KeyM'].includes(e.code)) {
+      const blockedCodes = [
+        'Space', 'KeyK', 'KeyJ', 'KeyL', 'KeyF', 'KeyT', 'KeyC', 'KeyM',
+        'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Comma', 'Period',
+        'Slash', 'Home', 'End',
+        'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4',
+        'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+      ];
+      if (blockedCodes.includes(e.code)) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -151,6 +160,10 @@ export class BaseModal {
     document.removeEventListener('fullscreenchange', this.onFullscreenHandler);
     if (this.domObserver) { this.domObserver.disconnect(); this.domObserver = null; }
     if (this.host.isConnected) this.host.remove();
+    if (!handoff && this._prevActiveElement && this._prevActiveElement.isConnected && typeof this._prevActiveElement.focus === 'function') {
+      try { this._prevActiveElement.focus(); } catch {}
+    }
+    this._prevActiveElement = null;
     this._lifecycle.onClose?.(this, { handoff, resumeVideo });
   }
 }

@@ -60,6 +60,7 @@ export const STORAGE_KEYS = {
   WORDS: 'ywc_words_v7',
   WORDS_TS: 'ywc_words_ts_v1',
   CONFIG: 'ywc_config_v7',
+  DEEPL_KEY: 'ywc_deepl_key_v1',
   CORRUPT_LAST_KEY: 'ywc_words_v7_corrupt_last_key',
   LEGACY_WORDS: 'ywc_words_v5',
   LEGACY_CONFIG: 'ywc_config_v5',
@@ -75,6 +76,16 @@ export const ALLOWED_API_HOSTS = [
   'api-free.deepl.com',
   'api.deepl.com',
 ];
+
+export const ALLOWED_API_PATHS = {
+  'translate.googleapis.com': ['/translate_a/single'],
+  'translate.google.com': ['/translate_tts'],
+  'edge.microsoft.com': ['/translate/auth'],
+  'api-edge.cognitive.microsofttranslator.com': ['/translate'],
+  'api.mymemory.translated.net': ['/get'],
+  'api-free.deepl.com': ['/v2/translate'],
+  'api.deepl.com': ['/v2/translate'],
+};
 
 export const CAPTION_JUNK = [
   /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,

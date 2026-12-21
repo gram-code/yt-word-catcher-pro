@@ -7,7 +7,7 @@ import { YouTubePlayerBar } from './ui/player-bar.js';
 import { SettingsModal } from './ui/settings-modal.js';
 import { SubtitleOverlay } from './ui/subtitle-overlay.js';
 import { SubtitleSelectionController } from './ui/subtitle-selection.js';
-import { showToast } from './ui/toast.js';
+import { dismissToast, showToast } from './ui/toast.js';
 import { TranslationPopup } from './ui/translation-popup.js';
 import { VocabularyModal } from './ui/vocabulary-modal.js';
 import { DOM } from './utils/dom.js';
@@ -33,7 +33,10 @@ export class YTWordCatcherApp {
     this.currentWord = '';
     this.currentTr = '';
     this.currentRead = '';
+    this._lookupPair = null;
+    this._lookupStudyLang = null;
     this.activeModal = null;
+    this._corruptToastTimer = null;
 
     const cfg = this.store.getConfig();
     I18n.init(cfg.uiLang);
@@ -43,7 +46,7 @@ export class YTWordCatcherApp {
       onSpeak: () => this.speakWord(),
       onToggleSave: () => this.toggleSaveWord(),
       onClose: () => this.unfreeze(true),
-      isSaved: text => this.store.hasWord(text, this.store.getPairKey()),
+      isSaved: text => this.store.hasWord(text, this._lookupPair || this.store.getPairKey()),
     }, cfg.theme);
     this.playerBar = new YouTubePlayerBar({
       onOpenVocab: () => this.openVocabularyModal(),
@@ -82,7 +85,8 @@ export class YTWordCatcherApp {
 
     this._unsubWords = this.store.subscribeWords((wordsMap, meta) => {
       if (this.popup.isOpen() && this.currentWord) {
-        this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+        const activePair = this._lookupPair || this.store.getPairKey();
+        this.popup.updateSaveButton(this.store.hasWord(this.currentWord, activePair));
       }
       if (meta?.external && this.activeModal instanceof VocabularyModal) {
         this.activeModal.syncExternalWords(wordsMap);
@@ -91,12 +95,14 @@ export class YTWordCatcherApp {
 
     this._lastUiLang = cfg.uiLang;
     this._lastStudyLang = cfg.studyLang;
+    this._lastNativeLang = cfg.nativeLang;
     this._unsubConfig = this.store.subscribeConfig((nextCfg, meta) => {
       if (!meta?.external) return;
       if (this.activeModal instanceof SettingsModal) return;
       this._applyConfig(nextCfg);
       if (this.popup.isOpen() && this.currentWord) {
-        this.popup.updateSaveButton(this.store.hasWord(this.currentWord, this.store.getPairKey()));
+        const activePair = this._lookupPair || this.store.getPairKey();
+        this.popup.updateSaveButton(this.store.hasWord(this.currentWord, activePair));
       }
     });
 
@@ -116,8 +122,19 @@ export class YTWordCatcherApp {
   _applyConfig(cfg) {
     const uiChanged = this._lastUiLang !== cfg.uiLang;
     const studyChanged = this._lastStudyLang !== cfg.studyLang;
+    const nativeChanged = this._lastNativeLang !== cfg.nativeLang;
     this._lastUiLang = cfg.uiLang;
     this._lastStudyLang = cfg.studyLang;
+    this._lastNativeLang = cfg.nativeLang;
+
+    // Close open translation popup if the language pair changed so words are never saved to the wrong pair.
+    if ((studyChanged || nativeChanged) && (this.popup.isOpen() || this._lookupAc)) {
+      if (!this.activeModal && this.isFrozen) {
+        this.unfreeze(false);
+      } else {
+        this._dismissPopupOnly();
+      }
+    }
 
     this.applyTheme(cfg.theme);
     this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
@@ -135,6 +152,19 @@ export class YTWordCatcherApp {
       I18n.init(cfg.uiLang);
       this.updateLocalization();
     }
+  }
+
+  _dismissPopupOnly() {
+    this.activeReqId++;
+    if (this._lookupAc) {
+      this._lookupAc.abort();
+      this._lookupAc = null;
+    }
+    this.popup.close();
+    this.tts.stop();
+    this.overlay.clearHighlight();
+    this._lookupPair = null;
+    this._lookupStudyLang = null;
   }
 
   _mountPlayerUi(playerContainer) {
@@ -182,10 +212,7 @@ export class YTWordCatcherApp {
 
   setEnabled(enabled) {
     const saved = this.store.setEnabled(enabled);
-    if (!saved.enabled && this.isFrozen && !this.activeModal) {
-      this.unfreeze(true);
-    }
-    this.applyEnabledVisuals(saved.enabled);
+    this._applyConfig(saved);
     showToast(
       I18n.t(saved.enabled ? 'toast_enabled' : 'toast_disabled'),
       3500,
@@ -197,10 +224,14 @@ export class YTWordCatcherApp {
   _modalLifecycle() {
     return {
       onOpen: modal => {
+        if (this.popup.isOpen() || this._lookupAc) {
+          this._dismissPopupOnly();
+        }
         this.freeze(true);
         this.activeModal = modal;
       },
       onClose: (modal, { handoff = false, resumeVideo = true } = {}) => {
+        this.tts.stop();
         if (this.activeModal === modal) this.activeModal = null;
         if (!handoff) this.unfreeze(resumeVideo);
       },
@@ -228,6 +259,7 @@ export class YTWordCatcherApp {
       },
       onSave: nextCfg => {
         const saved = this.store.saveConfig(nextCfg);
+        this.transManager.resetProviderCooldown?.('deepl');
         this._applyConfig(saved);
       },
     });
@@ -236,9 +268,6 @@ export class YTWordCatcherApp {
   openVocabularyModal({ switchFromActive = false } = {}) {
     if (this.activeModal) {
       if (!switchFromActive || this.activeModal instanceof VocabularyModal) return;
-      if (this.activeModal instanceof SettingsModal && !this.activeModal._saved) {
-        this._applyConfig(this.store.getConfig());
-      }
       this.activeModal.close({ handoff: true, resumeVideo: false });
     }
     this.store.reloadWords();
@@ -268,7 +297,8 @@ export class YTWordCatcherApp {
   _notifyIfCorruptDictionary() {
     const corruptKey = this.store.getCorruptKey();
     if (corruptKey) {
-      setTimeout(() => {
+      this._corruptToastTimer = setTimeout(() => {
+        this._corruptToastTimer = null;
         showToast(I18n.t('corrupt_toast') + corruptKey, 20000, this.store.getConfig().theme, 'warn');
       }, 2000);
     }
@@ -298,14 +328,7 @@ export class YTWordCatcherApp {
 
   unfreeze(resumeVideo = true) {
     this.isFrozen = false;
-    this.activeReqId++;
-    if (this._lookupAc) {
-      this._lookupAc.abort();
-      this._lookupAc = null;
-    }
-    this.popup.close();
-    this.tts.stop();
-    this.overlay.clearHighlight();
+    this._dismissPopupOnly();
     if (resumeVideo && this.isPausedByScript) {
       this.youtube.resumeVideo();
     }
@@ -316,19 +339,21 @@ export class YTWordCatcherApp {
 
   speakWord() {
     const cfg = this.store.getConfig();
-    this.tts.speak(this.currentWord, cfg.studyLang, cfg.ttsOrder);
+    this.tts.speak(this.currentWord, this._lookupStudyLang || cfg.studyLang, cfg.ttsOrder);
   }
 
   toggleSaveWord() {
     if (!this.currentWord) return;
     const cfg = this.store.getConfig();
+    const pair = this._lookupPair || this.store.getPairKey();
+    const studyLang = this._lookupStudyLang || cfg.studyLang;
     const isSaved = this.store.toggleWord(
       this.currentWord,
       this.currentTr,
       this.currentRead,
-      DOM.joinLines(this.overlay.currentText.split('\n'), cfg.studyLang),
+      DOM.joinLines(this.overlay.currentText.split('\n'), studyLang),
       this.youtube.getCurrentVideoUrl(),
-      this.store.getPairKey()
+      pair
     );
     this.popup.updateSaveButton(isSaved);
   }
@@ -345,13 +370,15 @@ export class YTWordCatcherApp {
     this._lookupAc = ac;
 
     this.freeze(true);
+    const pair = this.store.getPairKey();
+    this._lookupPair = pair;
+    this._lookupStudyLang = cfg.studyLang;
     this.currentWord = query;
     this.currentTr = '';
     this.currentRead = '';
     this.popup.showLoading(query);
 
     const reqId = ++this.activeReqId;
-    const pair = this.store.getPairKey();
 
     try {
       const res = await this.transManager.translate(query, cfg, {
@@ -367,14 +394,19 @@ export class YTWordCatcherApp {
         this.store.enrichSavedWord(query, pair, { tr: res.main, read: res.translitSrc });
       }
     } catch (err) {
-      if (err instanceof HttpError && err.code === 'aborted') return;
-      if (reqId === this.activeReqId) this.popup.showError(query, err.message);
+      if ((err instanceof HttpError && err.code === 'aborted') || err?.name === 'AbortError') return;
+      if (reqId === this.activeReqId) this.popup.showError(query, err?.message || I18n.t('err_network'));
     } finally {
       if (this._lookupAc === ac) this._lookupAc = null;
     }
   }
 
   destroy() {
+    if (this._corruptToastTimer) {
+      clearTimeout(this._corruptToastTimer);
+      this._corruptToastTimer = null;
+    }
+    dismissToast();
     if (this.selectionController) {
       this.selectionController.destroy();
       this.selectionController = null;

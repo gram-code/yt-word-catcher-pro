@@ -95,4 +95,21 @@ describe('AnkiExporter & ZipWriter', () => {
     const crc = ZipWriter.crc32(new TextEncoder().encode('123456789'));
     assert.equal(crc, 0xcbf43926);
   });
+
+  it('escapes leading # in Anki front field and emits valid DOS dates & optional Deflate entries in ZipWriter', async () => {
+    const hashLine = AnkiExporter.entryToLine({ w: '#shorts', tr: 'шортс', read: '', ctx: '#shorts clip', url: '' }, 'Video', 'en');
+    assert.ok(hashLine.startsWith('&#35;shorts\t'));
+
+    const { deflateRawSync } = await import('node:zlib');
+    const raw = new TextEncoder().encode('hello '.repeat(100));
+    const comp = new Uint8Array(deflateRawSync(raw, { level: 9 }));
+    const zip = new ZipWriter();
+    zip.add('compressed.txt', raw, { method: 8, compressedData: comp });
+    const bytes = new Uint8Array(await zip.toBlob().arrayBuffer());
+    const dv = new DataView(bytes.buffer);
+    assert.equal(dv.getUint16(8, true), 8);      // Deflate method
+    assert.equal(dv.getUint16(12, true), 0x0021); // Valid DOS date 1980-01-01
+    assert.equal(dv.getUint32(18, true), comp.length);
+    assert.equal(dv.getUint32(22, true), raw.length);
+  });
 });

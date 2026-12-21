@@ -1,4 +1,4 @@
-import { ALLOWED_API_HOSTS, LANGUAGES, THEMES, TRANS_LANGS } from '../../src/config/constants.js';
+import { ALLOWED_API_HOSTS, LANGUAGES, THEMES, TRANS_LANGS, toHtmlLang } from '../../src/config/constants.js';
 import { I18n } from '../../src/i18n/i18n.js';
 import { AppStore } from '../../src/storage/app-store.js';
 import {
@@ -13,56 +13,13 @@ import {
 } from './browser-api.js';
 import { ExtensionStorageAdapter } from './extension-storage-adapter.js';
 
-const POPUP_STRINGS = {
-  en: {
-    vocabShort: 'Vocabulary',
-    openDashboard: 'Vocabulary & Settings open in a dedicated tab when not on YouTube.',
-    reloadNeeded: 'Reload this YouTube tab to activate interactive subtitles.',
-    reloadBtn: 'Reload YouTube tab',
-    permsNeeded: 'Grant YouTube & translation site permissions to enable subtitles and translation.',
-    permsBtn: 'Grant permissions',
-  },
-  ru: {
-    vocabShort: 'Словарь',
-    openDashboard: 'Словарь и Настройки откроются в отдельной вкладке (вы не на YouTube).',
-    reloadNeeded: 'Обновите вкладку YouTube, чтобы активировать интерактивные субтитры.',
-    reloadBtn: 'Обновить вкладку YouTube',
-    permsNeeded: 'Выдайте разрешения для YouTube и сервисов перевода для работы расширения.',
-    permsBtn: 'Выдать разрешения',
-  },
-  es: {
-    vocabShort: 'Vocabulario',
-    openDashboard: 'Vocabulario y Ajustes se abrirán en una pestaña dedicada.',
-    reloadNeeded: 'Recarga esta pestaña de YouTube para activar los subtítulos interactivos.',
-    reloadBtn: 'Recargar pestaña de YouTube',
-    permsNeeded: 'Concede permisos de sitio para YouTube y traductores para activar la extensión.',
-    permsBtn: 'Conceder permisos',
-  },
-  de: {
-    vocabShort: 'Wortschatz',
-    openDashboard: 'Wortschatz und Einstellungen öffnen sich in einem eigenen Tab.',
-    reloadNeeded: 'Lade diesen YouTube-Tab neu, um interaktive Untertitel zu aktivieren.',
-    reloadBtn: 'YouTube-Tab neu laden',
-    permsNeeded: 'Erteile Website-Berechtigungen für YouTube und Übersetzer.',
-    permsBtn: 'Berechtigungen erteilen',
-  },
-  fr: {
-    vocabShort: 'Vocabulaire',
-    openDashboard: 'Le Vocabulaire et les Paramètres s\'ouvrent dans un onglet dédié.',
-    reloadNeeded: 'Rechargez cet onglet YouTube pour activer les sous-titres interactifs.',
-    reloadBtn: 'Recharger l\'onglet YouTube',
-    permsNeeded: 'Accordez les autorisations pour YouTube et les services de traduction.',
-    permsBtn: 'Accorder les autorisations',
-  },
-};
-
 const REQUIRED_ORIGINS = [
   'https://www.youtube.com/*',
   'https://youtube.com/*',
   ...ALLOWED_API_HOSTS.map(h => `https://${h}/*`),
 ];
 
-function isYouTubeTabUrl(url) {
+export function isYouTubeTabUrl(url) {
   if (typeof url !== 'string') return false;
   try {
     const parsed = new URL(url);
@@ -85,9 +42,8 @@ async function openExtensionDashboard(api, hash) {
   }
 }
 
-async function initPopup() {
-  const api = getExtensionApi();
-  if (!api) return;
+export async function initPopup({ api = getExtensionApi() } = {}) {
+  if (!api) return null;
 
   const root = document.documentElement;
   const titleEl = document.getElementById('ywc-pop-title');
@@ -113,17 +69,21 @@ async function initPopup() {
 
   const adapter = new ExtensionStorageAdapter({ api, maskSecrets: true });
   await adapter.init();
-  const store = new AppStore(adapter, { browserLang: navigator.language });
+  const store = new AppStore(adapter, { browserLang: typeof navigator !== 'undefined' ? navigator.language : 'en' });
 
-  const populateSelect = (sel, selected) => {
-    sel.textContent = '';
-    TRANS_LANGS.forEach(code => {
-      const opt = document.createElement('option');
-      opt.value = code;
-      opt.textContent = `${LANGUAGES[code].native} (${code.toUpperCase()})`;
-      opt.selected = code === selected;
-      sel.appendChild(opt);
-    });
+  const ensureSelectOptions = (sel, selected) => {
+    if (sel.children.length !== TRANS_LANGS.length) {
+      sel.textContent = '';
+      TRANS_LANGS.forEach(code => {
+        const opt = document.createElement('option');
+        opt.value = code;
+        opt.textContent = `${LANGUAGES[code].native} (${code.toUpperCase()})`;
+        sel.appendChild(opt);
+      });
+    }
+    if (sel.value !== selected) {
+      sel.value = selected;
+    }
   };
 
   let activeYouTubeTabId = null;
@@ -133,29 +93,30 @@ async function initPopup() {
     const cfg = store.getConfig();
     const pair = store.getPairKey();
     const list = store.getWords(pair);
-    const localStr = POPUP_STRINGS[cfg.uiLang] || POPUP_STRINGS.en;
 
     I18n.init(cfg.uiLang);
+    root.lang = toHtmlLang(cfg.uiLang);
     root.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, cfg.theme) ? cfg.theme : 'youtube');
 
     titleEl.textContent = 'YT Word Catcher Pro';
     toggleLabel.textContent = I18n.t('toggle_enabled_label');
     studyLabel.textContent = I18n.t('study_lang_label');
     nativeLabel.textContent = I18n.t('native_lang_label');
-    btnVocab.textContent = `📖 ${localStr.vocabShort} (${list.length})`;
+    btnVocab.textContent = `📖 ${I18n.t('popup_vocab_short')} (${list.length})`;
     btnSettings.textContent = `⚙️ ${I18n.t('btn_settings')}`;
-    permsText.textContent = localStr.permsNeeded;
-    permsBtn.textContent = localStr.permsBtn;
-    reloadText.textContent = localStr.reloadNeeded;
-    reloadBtn.textContent = localStr.reloadBtn;
+    permsText.textContent = I18n.t('popup_perms_needed');
+    permsBtn.textContent = I18n.t('popup_perms_btn');
+    reloadText.textContent = I18n.t('popup_reload_needed');
+    reloadBtn.textContent = I18n.t('popup_reload_btn');
 
     toggleInput.checked = Boolean(cfg.enabled);
-    populateSelect(studySelect, cfg.studyLang);
-    populateSelect(nativeSelect, cfg.nativeLang);
+    ensureSelectOptions(studySelect, cfg.studyLang);
+    ensureSelectOptions(nativeSelect, cfg.nativeLang);
 
     reloadBox.hidden = staleYouTubeTabId === null;
-    if (activeYouTubeTabId === null && staleYouTubeTabId === null) {
-      statusEl.textContent = localStr.openDashboard;
+    // Hide "not on YouTube" notice when host permissions are not yet granted (tab.url is unreadable in Firefox MV3).
+    if (permsBox.hidden && activeYouTubeTabId === null && staleYouTubeTabId === null) {
+      statusEl.textContent = I18n.t('popup_open_dashboard');
       statusEl.style.display = 'block';
     } else {
       statusEl.style.display = 'none';
@@ -205,7 +166,8 @@ async function initPopup() {
   });
 
   const savePatch = async patch => {
-    // Re-hydrate from storage.local before saving so settings changed in another tab are never overwritten.
+    // Flush any pending local write before re-hydrating so rapid sequential edits never overwrite each other.
+    await adapter.flush();
     await adapter.init();
     const fresh = store.reloadConfig();
     store.saveConfig({ ...fresh, ...patch });
@@ -218,6 +180,7 @@ async function initPopup() {
     if (activeYouTubeTabId !== null) {
       const reply = await sendTabMessage(api, activeYouTubeTabId, { type: 'ywc:toggle-enabled', enabled: nextEnabled }).catch(() => null);
       if (reply && reply.ok) {
+        await adapter.flush();
         await adapter.init();
         store.reloadConfig();
         renderUi();
@@ -270,6 +233,8 @@ async function initPopup() {
     await openExtensionDashboard(api, 'settings');
     window.close();
   });
+
+  return { store, adapter, renderUi };
 }
 
 if (typeof document !== 'undefined') {

@@ -5,8 +5,10 @@ import {
   isPlainObject,
   isValidWord,
   readTimestamp,
+  sanitizeWordsMap,
   stripConfigSecrets,
 } from '../domain/schema.js';
+import { DOM } from '../utils/dom.js';
 
 export const LS_STORAGE_KEYS = {
   CONFIG: 'ywc_config_ls_v1',
@@ -179,7 +181,9 @@ export class UserscriptStorageAdapter {
     const gmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
 
     const lsRaw = this._lsGet(LS_STORAGE_KEYS.WORDS);
-    const lsMap = isPlainObject(lsRaw) ? lsRaw : null;
+    const lsMap = isPlainObject(lsRaw)
+      ? sanitizeWordsMap(lsRaw, { parseSafeUrl: u => DOM.parseSafeVideoUrl(u), defaultDate: DOM.today() })
+      : null;
     const lsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
 
     if (gmMap === null) {

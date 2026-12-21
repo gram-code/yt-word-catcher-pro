@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-11.0.2-blue" alt="Version 11.0.2" height="20" />
+  <img src="https://img.shields.io/badge/version-12.0.0-blue" alt="Version 12.0.0" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://github.com/gram-code/yt-word-catcher-pro/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Releases-Chrome%20%7C%20Firefox-2ea44f" alt="GitHub Releases" height="20" /></a>
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-Userscript-red" alt="Install Userscript on GreasyFork" height="20" /></a>
@@ -18,7 +18,7 @@ This project was **vibe-coded with AI** — iteratively built, audited for secur
 
 Why you can still inspect and trust it:
 - **Readable, unminified output:** Authored as clean ES modules in [`src/`](./src) and [`extension/`](./extension) and assembled into unminified, unobfuscated bundles by a tiny zero-dependency build script ([`scripts/bundler-core.mjs`](./scripts/bundler-core.mjs)) — zero `node_modules` and zero third-party runtime libraries.
-- **Inspectable & tested source:** Every build target can be audited line-by-line before installing, and the full test suite (`npm test`, 57 tests) runs on built-in Node.js with no package installation.
+- **Inspectable & tested source:** Every build target can be audited line-by-line before installing, and the full test suite (`npm test`, 70 tests) runs on built-in Node.js with no package installation.
 - **Contributions welcome:** Bug reports, edge-case fixes, translations, and pull requests are always appreciated.
 
 ---
@@ -107,10 +107,10 @@ YT Word Catcher Pro collects **no analytics or telemetry** and never sends your 
 
 ### Local Storage & API Key Security
 
-- **Browser Extensions (Chrome & Firefox):** All settings, saved vocabulary, and your optional DeepL API key are stored exclusively in `browser.storage.local` (isolated from web pages, no `localStorage` mirror). Once saved, your DeepL API key is never exposed to YouTube content-script memory — the extension background worker reads it directly from `storage.local` and sends it only to the DeepL API.
+- **Browser Extensions (Chrome & Firefox):** All settings, saved vocabulary, and your optional DeepL API key are stored locally in `browser.storage.local` (isolated from web pages, no `localStorage` mirror). Your DeepL API key lives in its own dedicated storage key separate from general settings, is never held in content-script runtime cache or modal DOM, and is injected into DeepL API requests solely by the extension background worker.
 - **Userscript:** Stored locally in your userscript manager (`GM_getValue` / `GM_setValue`), with a `youtube.com` `localStorage` resilience mirror for non-sensitive preferences and vocabulary (to protect against Safari Tampermonkey storage resets). **Your DeepL API key is never written to `localStorage`.**
 - **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL key field) and toast notifications render inside a `closed` Shadow DOM isolated from YouTube's Light DOM.
-- **Minimal extension permissions:** Only `storage`, `declarativeNetRequestWithHostAccess` (to attach the `Referer` header strictly to `translate.google.com/translate_tts`), and `host_permissions` limited to `youtube.com` and the 7 API domains above — no `<all_urls>` and no `tabs` permission.
+- **Minimal extension permissions:** Only `storage`, `declarativeNetRequestWithHostAccess` (to register a session rule limited strictly to non-tab extension background requests `tabIds: [-1]` for attaching the `Referer` header on `translate.google.com/translate_tts`), and `host_permissions` limited to `youtube.com` and the 7 API domains above — no `<all_urls>` and no `tabs` permission.
 - **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public database. Placing reliable providers (or a personal DeepL API key) ahead of MyMemory avoids falling back to it.
 
 ---
@@ -148,7 +148,7 @@ src/
 └── main.js                     # Userscript entry point
 
 extension/
-├── shared/                     # Toolbar popup, options page, _locales (5 langs), PNG icons, DNR TTS rule
+├── shared/                     # Toolbar popup, options page, _locales (5 langs), PNG icons
 ├── src/                        # browser-api, ExtensionStorageAdapter, background HTTP proxy, content/popup/options entries
 └── targets/                    # Per-browser MV3 manifests (chrome, firefox)
 

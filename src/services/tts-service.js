@@ -8,6 +8,7 @@ export class TtsService {
     this.currentAudio = null;
     this.activeReqId = 0;
     this._fetchAc = null;
+    this._revokeTimers = new Set();
   }
 
   stop() {
@@ -25,12 +26,25 @@ export class TtsService {
 
   clearCache() {
     this.stop();
+    for (const timer of this._revokeTimers) {
+      clearTimeout(timer);
+    }
+    this._revokeTimers.clear();
     for (const url of this.cache.values()) {
       if (url) {
         try { URL.revokeObjectURL(url); } catch {}
       }
     }
     this.cache.clear();
+  }
+
+  _scheduleRevoke(url) {
+    if (!url) return;
+    const timer = setTimeout(() => {
+      this._revokeTimers.delete(timer);
+      try { URL.revokeObjectURL(url); } catch {}
+    }, 5000);
+    this._revokeTimers.add(timer);
   }
 
   async speak(text, lang, order) {
@@ -43,36 +57,46 @@ export class TtsService {
     const ac = new AbortController();
     this._fetchAc = ac;
 
-    for (const m of seq) {
-      if (reqId !== this.activeReqId) return;
-      if (m === 'os') { this.speakOs(clean, lang); return; }
-      if (this.cache.has(key)) {
-        if (await this.playUrl(this.cache.get(key), reqId)) return;
+    try {
+      for (const m of seq) {
         if (reqId !== this.activeReqId) return;
-      }
-      if (clean.length <= 200) {
-        try {
-          const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
+        if (m === 'os') {
+          if (this.speakOs(clean, lang)) return;
+          continue;
+        }
+        if (this.cache.has(key)) {
+          if (await this.playUrl(this.cache.get(key), reqId)) return;
           if (reqId !== this.activeReqId) return;
-          const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
-          this.remember(key, url);
-          if (await this.playUrl(url, reqId)) return;
-        } catch {}
+          continue;
+        }
+        if (clean.length <= 200) {
+          try {
+            const buf = await this.fetchGoogleTts(clean, lang, ac.signal);
+            if (reqId !== this.activeReqId) return;
+            const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+            this.remember(key, url);
+            if (await this.playUrl(url, reqId)) return;
+          } catch {}
+        }
       }
+      if (reqId === this.activeReqId && !seq.includes('os')) {
+        this.speakOs(clean, lang);
+      }
+    } finally {
+      if (this._fetchAc === ac) this._fetchAc = null;
     }
-    if (reqId === this.activeReqId) this.speakOs(clean, lang);
   }
 
   remember(key, url) {
     if (this.cache.has(key)) {
       const oldUrl = this.cache.get(key);
-      if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 5000);
+      this._scheduleRevoke(oldUrl);
     }
     if (this.cache.size >= this.CACHE_MAX) {
       const oldestKey = this.cache.keys().next().value;
       const oldestUrl = this.cache.get(oldestKey);
       this.cache.delete(oldestKey);
-      if (oldestUrl) setTimeout(() => URL.revokeObjectURL(oldestUrl), 5000);
+      this._scheduleRevoke(oldestUrl);
     }
     this.cache.set(key, url);
   }
@@ -121,12 +145,17 @@ export class TtsService {
 
   speakOs(text, lang) {
     try {
+      if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
+        return false;
+      }
       const u = new SpeechSynthesisUtterance(text);
       const data = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
       u.lang = data ? data.tts : lang;
       speechSynthesis.speak(u);
+      return true;
     } catch (e) {
       console.warn('[YWC] Native speech error:', e);
+      return false;
     }
   }
 }

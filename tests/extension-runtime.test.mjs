@@ -14,7 +14,7 @@ import { HttpClient } from '../src/services/http-client.js';
 import { TranslationManager } from '../src/services/providers.js';
 import { TtsService } from '../src/services/tts-service.js';
 import { AppStore } from '../src/storage/app-store.js';
-import { createBackgroundController, validateProxyRequest } from '../extension/src/background.js';
+import { buildTtsRefererSessionRule, createBackgroundController, validateProxyRequest } from '../extension/src/background.js';
 import { sendRuntimeMessage } from '../extension/src/browser-api.js';
 import { createExtensionHttpTransport } from '../extension/src/extension-http-transport.js';
 import { ExtensionStorageAdapter } from '../extension/src/extension-storage-adapter.js';
@@ -138,9 +138,11 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
 
     assert.equal(store.getWords('ja-ru').length, 3);
     assert.equal(mock.getLocal()[STORAGE_KEYS.WORDS]['ja-ru'].length, 3);
-    // Saving unrelated config change preserved the real DeepL key in storage.local
+    // Saving unrelated config change migrated legacy v11 DeepL key into STORAGE_KEYS.DEEPL_KEY
+    // and kept STORAGE_KEYS.CONFIG free of plaintext secrets.
     assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'midnight');
-    assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].deeplKey, realKey);
+    assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].deeplKey, DEEPL_STORED_SENTINEL);
+    assert.equal(mock.getLocal()[STORAGE_KEYS.DEEPL_KEY], realKey);
     assert.equal(store.getConfig().deeplKey, DEEPL_STORED_SENTINEL);
     assert.equal(extCfgEvents, 0);
     assert.equal(extWordEvents, 0);
@@ -191,8 +193,11 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
 
   it('validates background proxy URLs, isolates stored DeepL key in background, enforces credentials: omit, and proxies binary MP3', async () => {
     assert.equal(validateProxyRequest({ url: 'https://evil.example/api', method: 'GET' }).ok, false);
-    assert.equal(validateProxyRequest({ url: 'http://translate.googleapis.com/x', method: 'GET' }).ok, false);
-    assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com/x', method: 'DELETE' }).ok, false);
+    assert.equal(validateProxyRequest({ url: 'http://translate.googleapis.com/translate_a/single', method: 'GET' }).ok, false);
+    assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com/translate_a/single', method: 'DELETE' }).ok, false);
+    assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com:8443/translate_a/single', method: 'GET' }).ok, false);
+    assert.equal(validateProxyRequest({ url: 'https://user:pass@translate.googleapis.com/translate_a/single', method: 'GET' }).ok, false);
+    assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com/other/path', method: 'GET' }).ok, false);
 
     const gReq = validateProxyRequest({
       url: 'https://translate.googleapis.com/translate_a/single?q=hi',
@@ -277,6 +282,7 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(outBytes[0], 0x49);
     assert.equal(outBytes[255], 0xAB);
     assert.equal(seenInit.credentials, 'omit');
+    assert.equal(seenInit.redirect, 'error');
 
     // Non-OK arraybuffer response must skip reading/encoding body to base64
     let abCalled = false;
@@ -325,6 +331,94 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     await assert.rejects(pending, err => err.code === 'aborted');
     assert.equal(fetchAborted, true);
     assert.equal(abortBg.inFlightCount(), 0);
+
+    // Cross-tab abort isolation: tab 1 aborting req-1 must NOT abort tab 2's req-1
+    let tab2Aborted = false;
+    let resolveTab2;
+    const isoBg = createBackgroundController({
+      runtimeId: 'ext-self',
+      fetchImpl: (_url, init) => new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          tab2Aborted = true;
+          const e = new Error('Aborted');
+          e.name = 'AbortError';
+          reject(e);
+        });
+        resolveTab2 = () => resolve({ ok: true, status: 200, text: async () => 'ok' });
+      }),
+    });
+    const tab2Req = isoBg.handleMessage(
+      { type: 'ywc:http', requestId: 'same-id', method: 'GET', url: 'https://translate.googleapis.com/translate_a/single?q=a' },
+      { id: 'ext-self', tab: { id: 2 }, frameId: 0 }
+    );
+    await isoBg.handleMessage(
+      { type: 'ywc:http-abort', requestId: 'same-id' },
+      { id: 'ext-self', tab: { id: 1 }, frameId: 0 }
+    );
+    assert.equal(tab2Aborted, false);
+    resolveTab2();
+    const tab2Res = await tab2Req;
+    assert.equal(tab2Res.ok, true);
+
+    // Oversized response must be rejected cleanly
+    const bigBg = createBackgroundController({
+      runtimeId: 'ext-self',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: k => (k === 'content-length' ? String(5 * 1024 * 1024) : null) },
+        text: async () => 'x',
+      }),
+    });
+    const bigRes = await bigBg.handleMessage(
+      { type: 'ywc:http', method: 'GET', url: 'https://translate.googleapis.com/translate_a/single?q=hi' },
+      { id: 'ext-self' }
+    );
+    assert.equal(bigRes.ok, false);
+    assert.equal(bigRes.errorCode, 'network');
+  });
+
+  it('preserves dedicated DeepL key on storageGet failure and distinguishes same-ms cross-tab writes from self-echo', async () => {
+    const realKey = '12345678-aaaa-bbbb-cccc-1234567890ab:fx';
+    const mock = createMockExtensionApi({
+      [STORAGE_KEYS.DEEPL_KEY]: realKey,
+      [STORAGE_KEYS.CONFIG]: { ...DEFAULT_CONFIG, deeplKey: DEEPL_STORED_SENTINEL, _updatedAt: 1000 },
+    });
+
+    const adapter = new ExtensionStorageAdapter({ api: mock.api, now: () => 2000, maskSecrets: true });
+    await adapter.init();
+    const store = new AppStore(adapter, { browserLang: 'en-US' });
+
+    // Even if storage.local.get starts failing, saving unrelated config never reads or wipes DEEPL_KEY
+    mock.api.storage.local.get = async () => { throw new Error('Transient read error'); };
+    store.saveConfig({ ...store.getConfig(), theme: 'light' });
+    await adapter.flush();
+    assert.equal(mock.getLocal()[STORAGE_KEYS.DEEPL_KEY], realKey);
+    assert.equal(mock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'light');
+
+    // Same-millisecond external write from another tab with different payload must NOT be treated as self-echo
+    const delayedMock = createMockExtensionApi({
+      [STORAGE_KEYS.CONFIG]: { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru', _updatedAt: 1000 },
+    }, { delaySet: true });
+    const adapter2 = new ExtensionStorageAdapter({ api: delayedMock.api, now: () => 3000, maskSecrets: true });
+    await adapter2.init();
+    const store2 = new AppStore(adapter2, { browserLang: 'en-US' });
+    let extUpdates = 0;
+    store2.subscribeConfig(() => { extUpdates++; });
+
+    // Tab B queues write at ts=3000 (theme: 'midnight')
+    store2.saveConfig({ ...store2.getConfig(), theme: 'midnight' });
+    // Before Tab B flushes, Tab A lands an external write ALSO at ts=3000 (theme: 'classic')
+    await delayedMock.emitExternalChange({
+      [STORAGE_KEYS.CONFIG]: { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru', theme: 'classic', _updatedAt: 3000 },
+    });
+    assert.equal(extUpdates, 2); // 1 local save + 1 external update from Tab A (NOT swallowed!)
+    assert.equal(store2.getConfig().theme, 'classic');
+    await delayedMock.flushNextSet();
+    await adapter2.flush();
+
+    store.destroy();
+    store2.destroy();
   });
 
   it('builds clean Chrome and Firefox MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {
@@ -352,13 +446,18 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       if (target === 'firefox') {
         assert.deepEqual(manifest.background, { scripts: ['background.js'] });
         assert.ok(manifest.browser_specific_settings?.gecko?.id);
+        assert.equal(manifest.browser_specific_settings?.gecko?.strict_min_version, '125.0');
       } else {
         assert.deepEqual(manifest.background, { service_worker: 'background.js' });
         assert.equal(Object.hasOwn(manifest.background, 'persistent'), false);
       }
 
-      const dnrRules = JSON.parse(fs.readFileSync(path.join(dir, 'rules-tts.json'), 'utf8'));
-      assert.deepEqual(dnrRules[0].condition.resourceTypes, ['xmlhttprequest', 'other']);
+      // TTS Referer uses a session DNR rule scoped to tabIds: [-1], not a global static ruleset
+      assert.equal(manifest.declarative_net_request, undefined);
+      const sessionRule = buildTtsRefererSessionRule();
+      assert.deepEqual(sessionRule.condition.tabIds, [-1]);
+      assert.deepEqual(sessionRule.condition.resourceTypes, ['xmlhttprequest', 'other']);
+      assert.equal(fs.existsSync(path.join(dir, 'rules-tts.json')), false);
 
       for (const locale of UI_LANGS) {
         const msgFile = path.join(dir, '_locales', locale, 'messages.json');
@@ -379,7 +478,10 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       assert.equal(/<style\b/i.test(optionsHtml), false, 'options.html should not contain inline <style>');
       assert.equal(/<script[^>]*>[^<]+<\/script>/i.test(optionsHtml), false, 'options.html should not contain inline <script>');
 
-      for (const asset of ['popup.html', 'popup.css', 'options.html', 'rules-tts.json']) {
+      const popupCss = fs.readFileSync(path.join(dir, 'popup.css'), 'utf8');
+      assert.equal(/font:\s*[^;]+\s+inherit\b/.test(popupCss), false, 'popup.css must not use invalid font shorthand with inherit');
+
+      for (const asset of ['popup.html', 'popup.css', 'options.html']) {
         assert.equal(fs.existsSync(path.join(dir, asset)), true, `Missing ${asset} in dist/${target}`);
       }
       for (const sz of [16, 32, 48, 128]) {

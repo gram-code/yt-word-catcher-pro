@@ -1,4 +1,4 @@
-import { THEMES } from '../../src/config/constants.js';
+import { THEMES, toHtmlLang } from '../../src/config/constants.js';
 import { I18n } from '../../src/i18n/i18n.js';
 import { HttpClient } from '../../src/services/http-client.js';
 import { TranslationManager } from '../../src/services/providers.js';
@@ -10,14 +10,13 @@ import { getExtensionApi } from './browser-api.js';
 import { createExtensionHttpTransport } from './extension-http-transport.js';
 import { ExtensionStorageAdapter } from './extension-storage-adapter.js';
 
-async function initOptionsPage() {
-  const api = getExtensionApi();
-  if (!api) return;
+export async function initOptionsPage({ api = getExtensionApi() } = {}) {
+  if (!api) return null;
 
   const adapter = new ExtensionStorageAdapter({ api, maskSecrets: true });
   await adapter.init();
 
-  const store = new AppStore(adapter, { browserLang: navigator.language });
+  const store = new AppStore(adapter, { browserLang: typeof navigator !== 'undefined' ? navigator.language : 'en' });
   const httpClient = new HttpClient(createExtensionHttpTransport(api));
   const transManager = new TranslationManager(httpClient);
   const tts = new TtsService(httpClient);
@@ -36,6 +35,7 @@ async function initOptionsPage() {
   const applyThemeAndLabels = () => {
     const cfg = store.getConfig();
     I18n.init(cfg.uiLang);
+    root.lang = toHtmlLang(cfg.uiLang);
     root.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, cfg.theme) ? cfg.theme : 'youtube');
     const count = store.getWords(store.getPairKey()).length;
     btnVocab.textContent = `📖 ${I18n.t('vocab_title')} (${count})`;
@@ -64,6 +64,7 @@ async function initOptionsPage() {
       onRevertPreview: () => applyThemeAndLabels(),
       onSave: nextCfg => {
         store.saveConfig(nextCfg);
+        transManager.resetProviderCooldown?.('deepl');
         applyThemeAndLabels();
       },
     });
@@ -89,7 +90,10 @@ async function initOptionsPage() {
     });
   };
 
-  store.subscribeConfig(() => applyThemeAndLabels());
+  store.subscribeConfig(() => {
+    if (activeModal instanceof SettingsModal) return;
+    applyThemeAndLabels();
+  });
   store.subscribeWords((wordsMap, meta) => {
     applyThemeAndLabels();
     if (meta?.external && activeModal instanceof VocabularyModal) {
@@ -101,9 +105,16 @@ async function initOptionsPage() {
   btnVocab.addEventListener('click', openVocab);
   btnSettings.addEventListener('click', openSettings);
 
-  const hash = String(location.hash || '').toLowerCase();
+  try {
+    speechSynthesis.getVoices();
+    speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices());
+  } catch {}
+
+  const hash = String((typeof location !== 'undefined' ? location.hash : '') || '').toLowerCase();
   if (hash === '#settings') openSettings();
   else if (hash === '#vocab') openVocab();
+
+  return { store, adapter, openSettings, openVocab, getActiveModal: () => activeModal };
 }
 
 if (typeof document !== 'undefined') {

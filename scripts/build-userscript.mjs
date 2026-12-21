@@ -14,7 +14,14 @@ const ENTRY = path.join(ROOT, 'src', 'main.js');
 const META = path.join(ROOT, 'src', 'meta.user.js');
 const OUT = path.join(ROOT, 'yt-word-catcher-pro.user.js');
 
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const banner = fs.readFileSync(META, 'utf8');
+const metaVerMatch = banner.match(/^\/\/ @version\s+(\S+)\s*$/m);
+if (!metaVerMatch || metaVerMatch[1] !== pkg.version) {
+  throw new Error(
+    `Version mismatch: package.json is ${pkg.version} but src/meta.user.js @version is ${metaVerMatch ? metaVerMatch[1] : 'missing'}`
+  );
+}
 const { code, moduleCount } = bundleEntry({
   entryPath: ENTRY,
   rootDir: ROOT,

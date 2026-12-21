@@ -235,40 +235,48 @@ export class DOM {
     const segments = [];
     let lastPos = 0;
 
-    const lowerSrc = this._toLowerLocale(src, lang);
     const lowerWord = this._toLowerLocale(rawWord, lang);
+    if (!lowerWord) return [{ text: src, match: false }];
 
-    if (lowerWord && lowerSrc.length === src.length && lowerWord.length === rawWord.length) {
-      let searchPos = 0;
-      const wLen = lowerWord.length;
-      while (searchPos <= lowerSrc.length - wLen) {
-        const idx = lowerSrc.indexOf(lowerWord, searchPos);
-        if (idx < 0) break;
-        const end = idx + wLen;
-        if (isBoundaryOk(idx, end)) {
+    // Build locale-lowercased text with an exact per-UTF-16-unit offset map back into `src`
+    // so length-changing characters (e.g. İ in non-Turkish, ß/ẞ, ligatures, surrogate pairs)
+    // never degrade locale-aware matching across the rest of the sentence.
+    let lowerSrc = '';
+    const origStart = [];
+    const origEnd = [];
+    for (let i = 0; i < src.length; ) {
+      const code = src.charCodeAt(i);
+      const step = (code >= 0xD800 && code <= 0xDBFF && i + 1 < src.length) ? 2 : 1;
+      const cp = src.slice(i, i + step);
+      const low = this._toLowerLocale(cp, lang);
+      for (let k = 0; k < low.length; k++) {
+        origStart.push(i);
+        origEnd.push(i + step);
+      }
+      lowerSrc += low;
+      i += step;
+    }
+
+    let searchPos = 0;
+    const wLen = lowerWord.length;
+    while (searchPos <= lowerSrc.length - wLen) {
+      const mStart = lowerSrc.indexOf(lowerWord, searchPos);
+      if (mStart < 0) break;
+      const mEnd = mStart + wLen;
+      const alignedStart = mStart === 0 || origStart[mStart] !== origStart[mStart - 1];
+      const alignedEnd = mEnd === lowerSrc.length || origEnd[mEnd - 1] !== origEnd[mEnd];
+      if (alignedStart && alignedEnd) {
+        const idx = origStart[mStart];
+        const end = origEnd[mEnd - 1];
+        if (idx >= lastPos && isBoundaryOk(idx, end)) {
           if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
           segments.push({ text: src.slice(idx, end), match: true });
           lastPos = end;
-          searchPos = end;
-        } else {
-          searchPos = idx + 1;
+          searchPos = mEnd;
+          continue;
         }
       }
-    } else {
-      const re = new RegExp(this.escapeRegex(rawWord), 'giu');
-      let m;
-      while ((m = re.exec(src)) !== null) {
-        if (!m[0].length) break;
-        const idx = m.index;
-        const end = idx + m[0].length;
-        if (isBoundaryOk(idx, end)) {
-          if (idx > lastPos) segments.push({ text: src.slice(lastPos, idx), match: false });
-          segments.push({ text: src.slice(idx, end), match: true });
-          lastPos = end;
-        } else {
-          re.lastIndex = idx + 1;
-        }
-      }
+      searchPos = mStart + 1;
     }
 
     if (lastPos < src.length) {

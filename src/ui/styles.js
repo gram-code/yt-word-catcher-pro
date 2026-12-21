@@ -44,8 +44,8 @@ ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
 .ywc-w { cursor: pointer; border-radius: 4px; }
 .ywc-w:hover { background: var(--ywc-hov-bg); }
 .ywc-pop {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: min(90%, 460px);
-  max-height: calc(100% - 130px); overflow-y: auto; z-index: 2147483002; display: none;
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: min(90%, 460px);
+  max-height: min(65%, calc(100% - 90px)); overflow-y: auto; overscroll-behavior: contain; z-index: 2147483002; display: none;
   background: var(--ywc-bg); backdrop-filter: blur(8px); color: var(--ywc-fg); border-radius: 12px;
   padding: 12px 14px; text-align: left; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   box-shadow: 0 8px 30px rgba(0,0,0,0.7); border: 1px solid var(--ywc-brd); box-sizing: border-box;
@@ -162,6 +162,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
   flex-wrap: wrap; gap: 4px; font-size: 11px;
 }
 .ywc-deepl-link-row .ywc-desc { margin-bottom: 0; font-size: 11px; }
+.ywc-deepl-err { font-size: 11px; color: var(--ywc-err); line-height: 1.35; }
 .ywc-privacy-note { font-size: 11px; color: var(--ywc-mut); line-height: 1.35; opacity: .9; }
 .ywc-mini-nav { display: flex; gap: 4px; margin-left: 6px; }
 .ywc-mini {

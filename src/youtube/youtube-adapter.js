@@ -19,6 +19,9 @@ export class YouTubeAdapter {
     this.bootTimeout = null;
     this._customCaptionsActive = true;
     this._studyLang = 'en';
+    this._destroyed = false;
+    this._captionsScheduler = null;
+    this._playerScheduler = null;
   }
 
   setStudyLang(lang) {
@@ -27,9 +30,22 @@ export class YouTubeAdapter {
 
   _makeScheduler() {
     let raf = 0;
-    return fn => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => { raf = 0; fn(); });
+    return {
+      schedule: fn => {
+        if (this._destroyed || raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          if (!this._destroyed) fn();
+        });
+      },
+      cancel: () => {
+        if (raf) {
+          if (typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(raf);
+          }
+          raf = 0;
+        }
+      },
     };
   }
 
@@ -46,7 +62,7 @@ export class YouTubeAdapter {
     if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
     if (typeof el.getBoundingClientRect === 'function') {
       const rect = el.getBoundingClientRect();
-      if (rect && rect.width === 0 && rect.height === 0) return false;
+      if (rect && (rect.width === 0 || rect.height === 0)) return false;
     }
     return true;
   }
@@ -106,9 +122,12 @@ export class YouTubeAdapter {
   }
 
   start() {
+    this._destroyed = false;
     const { signal } = this.ac;
-    this._scheduleCaptions = this._makeScheduler();
-    this._schedulePlayer = this._makeScheduler();
+    this._captionsScheduler = this._makeScheduler();
+    this._playerScheduler = this._makeScheduler();
+    this._scheduleCaptions = this._captionsScheduler.schedule;
+    this._schedulePlayer = this._playerScheduler.schedule;
     this.captionObserver = new MutationObserver(() => {
       this._scheduleCaptions(() => this.callbacks.onCaptionsChange(this.readCaptions()));
     });
@@ -122,16 +141,33 @@ export class YouTubeAdapter {
     window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
     window.addEventListener('yt-page-data-updated', onRouteChange, { signal });
     window.addEventListener('load', () => this.checkPlayer(), { signal });
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && !this.player && this.isPlayerRoute()) {
+          this.checkPlayer();
+        }
+      }, { signal });
+    }
     this.checkPlayer();
   }
 
+  _detachVideo() {
+    if (this.video && this.onPlayHandler) {
+      this.video.removeEventListener('play', this.onPlayHandler);
+    }
+    this.video = null;
+    this.onPlayHandler = null;
+  }
+
   checkPlayer() {
+    if (this._destroyed) return;
     const playerContainer = this._findPlayerContainer();
     if (!playerContainer) {
       if (this.player) {
         this.player.classList.remove('ywc-on');
         this.player = null;
       }
+      this._detachVideo();
       if (this.playerObserver) {
         this.playerObserver.disconnect();
         this.playerObserver = null;
@@ -154,10 +190,12 @@ export class YouTubeAdapter {
 
     const v = playerContainer.querySelector('video');
     if (v && v !== this.video) {
-      if (this.video && this.onPlayHandler) this.video.removeEventListener('play', this.onPlayHandler);
+      this._detachVideo();
       this.video = v;
       this.onPlayHandler = () => this.callbacks.onVideoPlay();
       v.addEventListener('play', this.onPlayHandler);
+    } else if (!v && this.video) {
+      this._detachVideo();
     }
 
     const box = playerContainer.querySelector(YT_SELECTORS.CAPTION_CONTAINER);
@@ -205,7 +243,8 @@ export class YouTubeAdapter {
   }
 
   getCurrentVideoUrl() {
-    let vidId = new URLSearchParams(location.search).get('v');
+    const rawV = new URLSearchParams(location.search).get('v');
+    let vidId = (rawV && /^[a-zA-Z0-9_-]{11}$/.test(rawV)) ? rawV : '';
     if (!vidId) {
       const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
       if (match) vidId = match[2];
@@ -216,13 +255,12 @@ export class YouTubeAdapter {
   }
 
   destroy() {
+    this._destroyed = true;
     this.ac.abort();
+    this._captionsScheduler?.cancel();
+    this._playerScheduler?.cancel();
     this._stopBootObserver();
-    if (this.video && this.onPlayHandler) {
-      this.video.removeEventListener('play', this.onPlayHandler);
-      this.video = null;
-      this.onPlayHandler = null;
-    }
+    this._detachVideo();
     if (this.captionObserver) { this.captionObserver.disconnect(); this.captionObserver = null; }
     if (this.playerObserver) { this.playerObserver.disconnect(); this.playerObserver = null; }
     if (this.player) {

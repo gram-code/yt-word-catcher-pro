@@ -129,6 +129,8 @@ describe('DOM & I18n', () => {
     assert.equal(DOM.formatAnkiContext('我们学习架构', '学习', 'zh'), '我们<b>学习</b>架构');
     assert.equal(DOM.formatAnkiContext('İstanbul çok güzel', 'istanbul', 'tr'), '<b>İstanbul</b> çok güzel');
     assert.equal(DOM.formatAnkiContext('IŞIK açıldı', 'ışık', 'tr'), '<b>IŞIK</b> açıldı');
+    // Length-changing characters elsewhere in the sentence (e.g. ẞ or emoji surrogate pairs) must not break Turkish case matching
+    assert.equal(DOM.formatAnkiContext('🎉 İstanbul ve STRAẞE IŞIK', 'ışık', 'tr'), '🎉 İstanbul ve STRAẞE <b>IŞIK</b>');
     assert.equal(DOM.formatAnkiContext('Un cafe\u0301 chaud', 'café', 'fr'), 'Un <b>café</b> chaud');
 
     // Verify DOM.safeHighlight produces matching <b> and text nodes
@@ -226,5 +228,17 @@ describe('DOM & I18n', () => {
     I18n.init('constructor');
     assert.equal(I18n.currentLang, 'en');
     assert.equal(I18n.t('constructor'), 'constructor');
+
+    // Verify zero unused i18n keys across src/ and extension/src/
+    const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (
+      e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
+    ));
+    const codeFiles = [
+      ...walk(path.join(ROOT, 'src')),
+      ...walk(path.join(ROOT, 'extension', 'src')),
+    ].filter(f => !f.includes(`${path.sep}i18n${path.sep}`));
+    const allCode = codeFiles.map(f => fs.readFileSync(f, 'utf8')).join('\n');
+    const unused = enKeys.filter(k => !allCode.includes(k));
+    assert.deepEqual(unused, [], `Unused i18n keys detected: ${unused.join(', ')}`);
   });
 });

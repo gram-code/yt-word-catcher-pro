@@ -305,6 +305,39 @@ describe('AppStore & UserscriptStorageAdapter', () => {
     assert.equal(store.getWords('fr-en')[0].w, 'café');
     assert.equal(store.getWords('fr-en')[0].url, 'https://youtu.be/abcdefghijk?t=9');
     assert.equal(store.importWordsBackup(null).valid, false);
+    assert.equal(store.importWordsBackup({}).valid, false);
+    assert.equal(store.importWordsBackup({ name: 'package-json', version: '1.0.0' }).valid, false);
+    assert.deepEqual(
+      store.importWordsBackup({ format: 'yt-word-catcher-backup', version: 1, words: {} }),
+      { added: 0, skipped: 0, pairs: 0, valid: true }
+    );
+    store.destroy();
+  });
+
+  it('rejects invalid pair keys, avoids duplicate reloadWords per write, and sanitizes localStorage words mirror', () => {
+    const mock = createMockEnv({
+      ls: {
+        [LS_STORAGE_KEYS.WORDS]: JSON.stringify({
+          '../../evil': [{ w: 'pwn', tr: 'bad' }],
+          'en-ru': [{ w: 'hello', tr: 'привет', read: '', ctx: '', url: 'https://evil.example/phish', d: '2026-12-21' }],
+        }),
+        [LS_STORAGE_KEYS.WORDS_TS]: JSON.stringify(1_700_000_000_000),
+      },
+    });
+    const store = new AppStore(new UserscriptStorageAdapter(mock.env), { browserLang: 'en-US' });
+    assert.equal(Object.hasOwn(store.getWordsMap(), '../../evil'), false);
+    assert.equal(store.getWords('en-ru').length, 1);
+    assert.equal(store.getWords('en-ru')[0].url, '');
+
+    // Reject invalid pair keys cleanly
+    assert.equal(store.toggleWord('test', 'тест', '', '', '', '__proto__'), false);
+    assert.equal(store.toggleWord('test', 'тест', '', '', '', '../../evil'), false);
+    assert.deepEqual(store.deleteWord('test', '../bad'), []);
+
+    // Single reloadWords() per toggleWord (2 GM reads for WORDS + WORDS_TS, plus 1 in writeWords = 3 total, not 5)
+    mock.resetGmReadCount();
+    assert.equal(store.toggleWord('world', 'мир', '', '', '', 'en-ru'), true);
+    assert.equal(mock.getGmReadCount(), 3);
     store.destroy();
   });
 });

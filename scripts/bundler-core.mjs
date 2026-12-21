@@ -5,8 +5,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const IMPORT_RE = /^import\s+\{[\s\S]*?\}\s+from\s+['"]([^'"]+)['"];?\s*$/gm;
-const TOP_LEVEL_DECL_RE = /^(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/gm;
+const IMPORT_RE = /^import\s+\{([\s\S]*?)\}\s+from\s+['"]([^'"]+)['"];?\s*$/gm;
+const TOP_LEVEL_DECL_RE = /^(?:async\s+)?(?:function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/;
+const TOP_LEVEL_DESTRUCT_RE = /^(?:const|let|var)\s*[\[{]([^\]}]+)[\]}]/;
 
 function resolveImport(rootDir, fromFile, spec) {
   if (!spec.startsWith('.')) {
@@ -19,16 +20,123 @@ function resolveImport(rootDir, fromFile, spec) {
   return resolved;
 }
 
+/**
+ * Computes which lines start in normal top-level JS code (depth 0, outside
+ * strings, template literals, and block comments) so regex transforms never
+ * corrupt multiline template strings or comments.
+ */
+function findTopLevelLineMask(src) {
+  const lines = src.split('\n');
+  const mask = new Array(lines.length).fill(false);
+  let state = 'code'; // 'code' | 'single' | 'double' | 'template' | 'blockComment'
+  let braceDepth = 0;
+  const tplBraceStack = [];
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const line = lines[lineIdx];
+    mask[lineIdx] = (state === 'code' && braceDepth === 0);
+
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      const next = line[i + 1] || '';
+
+      if (state === 'blockComment') {
+        if (ch === '*' && next === '/') {
+          state = 'code';
+          i++;
+        }
+        continue;
+      }
+      if (state === 'single') {
+        if (ch === '\\') { i++; continue; }
+        if (ch === "'") state = 'code';
+        continue;
+      }
+      if (state === 'double') {
+        if (ch === '\\') { i++; continue; }
+        if (ch === '"') state = 'code';
+        continue;
+      }
+      if (state === 'template') {
+        if (ch === '\\') { i++; continue; }
+        if (ch === '`') { state = 'code'; continue; }
+        if (ch === '$' && next === '{') {
+          tplBraceStack.push(braceDepth);
+          braceDepth++;
+          state = 'code';
+          i++;
+        }
+        continue;
+      }
+
+      // state === 'code'
+      if (ch === '/' && next === '/') break;
+      if (ch === '/' && next === '*') { state = 'blockComment'; i++; continue; }
+      if (ch === "'") { state = 'single'; continue; }
+      if (ch === '"') { state = 'double'; continue; }
+      if (ch === '`') { state = 'template'; continue; }
+      if (ch === '{') { braceDepth++; continue; }
+      if (ch === '}') {
+        braceDepth = Math.max(0, braceDepth - 1);
+        if (tplBraceStack.length && braceDepth === tplBraceStack[tplBraceStack.length - 1]) {
+          tplBraceStack.pop();
+          state = 'template';
+        }
+      }
+    }
+  }
+  return mask;
+}
+
 function stripModuleSyntax(rel, src) {
+  for (const m of src.matchAll(IMPORT_RE)) {
+    const specifiers = m[1];
+    if (/\bas\b/.test(specifiers)) {
+      throw new Error(`Aliased import syntax ("as") is not supported in zero-dep bundler (${rel})`);
+    }
+  }
+
   let body = src.replace(IMPORT_RE, '');
-  if (/^\s*import\s/m.test(body)) {
-    throw new Error(`Unsupported import syntax in ${rel}`);
+  const lines = body.split('\n');
+  const topMask = findTopLevelLineMask(body);
+
+  const outLines = lines.map((line, idx) => {
+    if (!topMask[idx]) return line;
+    if (/^\s*import\s/.test(line)) {
+      throw new Error(`Unsupported import syntax in ${rel}`);
+    }
+    if (/^\s*export\s+(default|\*|\{)/.test(line)) {
+      throw new Error(`Unsupported export syntax in ${rel} (use named inline exports)`);
+    }
+    return line.replace(/^export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/, '');
+  });
+
+  return outLines.join('\n').trim();
+}
+
+function collectTopLevelIdentifiers(cleaned) {
+  const names = [];
+  const lines = cleaned.split('\n');
+  const topMask = findTopLevelLineMask(cleaned);
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!topMask[i]) continue;
+    const line = lines[i];
+    const m = line.match(TOP_LEVEL_DECL_RE);
+    if (m) {
+      names.push(m[1]);
+      continue;
+    }
+    const dm = line.match(TOP_LEVEL_DESTRUCT_RE);
+    if (dm) {
+      dm[1].split(',').forEach(part => {
+        const cleanedPart = part.replace(/=[\s\S]*$/, '').replace(/^\.\.\./, '').trim();
+        const alias = cleanedPart.includes(':') ? cleanedPart.split(':').pop().trim() : cleanedPart;
+        if (/^[A-Za-z_$][\w$]*$/.test(alias)) names.push(alias);
+      });
+    }
   }
-  if (/^\s*export\s+(default|\*|\{)/m.test(body)) {
-    throw new Error(`Unsupported export syntax in ${rel} (use named inline exports)`);
-  }
-  body = body.replace(/^export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/gm, '');
-  return body.trim();
+  return names;
 }
 
 function indent(block, spaces = 2) {
@@ -52,7 +160,7 @@ export function bundleEntry({ entryPath, rootDir, banner = '' }) {
     visiting.add(filePath);
     const src = fs.readFileSync(filePath, 'utf8');
     for (const match of src.matchAll(IMPORT_RE)) {
-      walk(resolveImport(rootDir, filePath, match[1]));
+      walk(resolveImport(rootDir, filePath, match[2]));
     }
     visiting.delete(filePath);
     visited.add(filePath);
@@ -68,8 +176,7 @@ export function bundleEntry({ entryPath, rootDir, banner = '' }) {
   const topLevelDecls = new Map();
   const chunks = ordered.map(({ rel, src }) => {
     const cleaned = stripModuleSyntax(rel, src);
-    for (const match of cleaned.matchAll(TOP_LEVEL_DECL_RE)) {
-      const name = match[1];
+    for (const name of collectTopLevelIdentifiers(cleaned)) {
       if (topLevelDecls.has(name)) {
         throw new Error(`Duplicate top-level identifier "${name}" in ${topLevelDecls.get(name)} and ${rel}`);
       }

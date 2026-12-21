@@ -88,4 +88,67 @@ describe('TtsService', () => {
       URL.revokeObjectURL = savedRevoke;
     }
   });
+
+  it('falls back from OS speech to Google TTS when OS speech throws, and avoids re-fetching when cached play fails', async () => {
+    let fetchCount = 0;
+    const mp3 = makeBuffer([0x49, 0x44, 0x33]);
+    const client = new HttpClient(opts => {
+      fetchCount++;
+      queueMicrotask(() => opts.onload({ status: 200, response: mp3 }));
+      return { abort() {} };
+    });
+
+    const savedSpeech = globalThis.speechSynthesis;
+    const savedUtter = globalThis.SpeechSynthesisUtterance;
+    const savedAudio = globalThis.Audio;
+    const savedCreateObj = URL.createObjectURL;
+    const savedRevoke = URL.revokeObjectURL;
+
+    let audioShouldFail = false;
+    let playedUrls = [];
+    let osSpoken = [];
+
+    globalThis.speechSynthesis = {
+      cancel() {},
+      speak: u => {
+        if (!audioShouldFail) throw new Error('OS speech unavailable');
+        osSpoken.push(u.text);
+      },
+    };
+    globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.lang = ''; } };
+    globalThis.Audio = class {
+      constructor(url) { this.url = url; }
+      pause() {}
+      play() {
+        playedUrls.push(this.url);
+        return audioShouldFail ? Promise.reject(new Error('Autoplay blocked')) : Promise.resolve();
+      }
+    };
+    URL.createObjectURL = () => 'blob:mock-google-mp3';
+    URL.revokeObjectURL = () => {};
+
+    try {
+      const tts = new TtsService(client);
+      // OS primary throws -> must fall back to Google TTS
+      await tts.speak('hello', 'en', ['os', 'google']);
+      assert.equal(fetchCount, 1);
+      assert.deepEqual(playedUrls, ['blob:mock-google-mp3']);
+
+      // Cached Google audio fails to play -> must NOT re-fetch from Google, falls back to OS
+      audioShouldFail = true;
+      await tts.speak('hello', 'en', ['google', 'os']);
+      assert.equal(fetchCount, 1);
+      assert.deepEqual(osSpoken, ['hello']);
+      tts.clearCache();
+    } finally {
+      if (savedSpeech === undefined) delete globalThis.speechSynthesis;
+      else globalThis.speechSynthesis = savedSpeech;
+      if (savedUtter === undefined) delete globalThis.SpeechSynthesisUtterance;
+      else globalThis.SpeechSynthesisUtterance = savedUtter;
+      if (savedAudio === undefined) delete globalThis.Audio;
+      else globalThis.Audio = savedAudio;
+      URL.createObjectURL = savedCreateObj;
+      URL.revokeObjectURL = savedRevoke;
+    }
+  });
 });

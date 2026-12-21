@@ -66,29 +66,60 @@ export class EdgeProvider extends TranslationProvider {
     this.token = { val: '', exp: 0 };
   }
 
-  async translate(text, cfg, signal) {
-    if (Date.now() > this.token.exp) {
-      const authRes = await this.http.request({ method: 'GET', url: 'https://edge.microsoft.com/translate/auth' }, signal);
-      const auth = authRes.responseText.trim();
-      if (!auth) throw new Error(this.t('err_ms_token'));
-      this.token = { val: auth, exp: Date.now() + 8 * 60 * 1000 };
+  async _fetchToken(signal) {
+    const authRes = await this.http.request({ method: 'GET', url: 'https://edge.microsoft.com/translate/auth' }, signal);
+    const auth = String(authRes.responseText || '').trim();
+    // Reject empty, whitespace/CRLF-bearing, or HTML error responses before caching as a Bearer token.
+    if (!auth || auth.length > 4096 || !/^[A-Za-z0-9._~+/=-]+$/.test(auth)) {
+      throw new Error(this.t('err_ms_token'));
     }
+    this.token = { val: auth, exp: Date.now() + 8 * 60 * 1000 };
+    return auth;
+  }
+
+  async translate(text, cfg, signal) {
     const mapLang = code => (code === 'zh' ? 'zh-Hans' : code);
     const from = encodeURIComponent(mapLang(cfg.studyLang));
     const to = encodeURIComponent(mapLang(cfg.nativeLang));
+    const url = `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`;
+    const body = JSON.stringify([{ Text: text }]);
+
+    let usedCached = Boolean(this.token.val) && Date.now() <= this.token.exp;
+    if (!usedCached) {
+      await this._fetchToken(signal);
+    }
+
+    const doRequest = () => this.http.request({
+      method: 'POST',
+      url,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token.val}` },
+      data: body,
+    }, signal);
+
     let res;
     try {
-      res = await this.http.request({
-        method: 'POST',
-        url: `https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&from=${from}&to=${to}`,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token.val}` },
-        data: JSON.stringify([{ Text: text }]),
-      }, signal);
+      res = await doRequest();
     } catch (err) {
-      if (err && (err.status === 401 || err.status === 403)) {
+      const isAuthErr = Boolean(err && (err.status === 400 || err.status === 401 || err.status === 403));
+      if (isAuthErr) {
         this.token = { val: '', exp: 0 };
+        // Retry once with a fresh token if the failure happened on a previously cached token.
+        if (usedCached && (err.status === 401 || err.status === 403)) {
+          await this._fetchToken(signal);
+          try {
+            res = await doRequest();
+          } catch (retryErr) {
+            if (retryErr && (retryErr.status === 400 || retryErr.status === 401 || retryErr.status === 403)) {
+              this.token = { val: '', exp: 0 };
+            }
+            throw retryErr;
+          }
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
       }
-      throw err;
     }
     const data = JSON.parse(res.responseText);
     return { main: (data[0]?.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
@@ -145,8 +176,8 @@ export class MyMemoryProvider extends TranslationProvider {
       url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
     }, signal);
     const data = JSON.parse(res.responseText);
-    // MyMemory may return HTTP 200 with a non-200 responseStatus on errors.
-    if (data.responseStatus && data.responseStatus !== 200) {
+    // MyMemory may return HTTP 200 with a non-200 numeric or string responseStatus on errors.
+    if (data.responseStatus !== undefined && data.responseStatus !== null && Number(data.responseStatus) !== 200) {
       throw new Error(data.responseDetails || this.t('err_empty'));
     }
     const out = String(data.responseData?.translatedText || '').trim();
@@ -170,6 +201,12 @@ export class TranslationManager {
 
   getProvider(id) {
     return Object.hasOwn(this.providers, id) ? this.providers[id] : this.providers.google;
+  }
+
+  resetProviderCooldown(id) {
+    if (Object.hasOwn(this.providers, id)) {
+      this.providers[id].resetCooldown();
+    }
   }
 
   resolveOrder(cfg) {
