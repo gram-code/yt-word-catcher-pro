@@ -306,8 +306,8 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(abortBg.inFlightCount(), 0);
   });
 
-  it('builds clean Chrome, Firefox, and Safari MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {
-    const targets = ['chrome', 'firefox', 'safari'];
+  it('builds clean Chrome and Firefox MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {
+    const targets = ['chrome', 'firefox'];
     const expectedHosts = new Set([
       'https://www.youtube.com/*',
       'https://youtube.com/*',
@@ -323,12 +323,7 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
       assert.equal(manifest.name, '__MSG_extName__');
       assert.equal(manifest.description, '__MSG_extDescription__');
       assert.equal(manifest.version, PKG.version);
-      assert.equal(manifest.options_ui?.page, 'options.html');
-      if (target === 'safari') {
-        assert.equal(Object.hasOwn(manifest.options_ui, 'open_in_tab'), false);
-      } else {
-        assert.equal(manifest.options_ui.open_in_tab, true);
-      }
+      assert.deepEqual(manifest.options_ui, { page: 'options.html', open_in_tab: true });
       assert.deepEqual(manifest.permissions, ['storage', 'declarativeNetRequestWithHostAccess']);
       assert.deepEqual(new Set(manifest.host_permissions), expectedHosts);
       assert.equal(manifest.host_permissions.includes('<all_urls>'), false);

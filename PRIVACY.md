@@ -2,14 +2,14 @@
 
 **Last updated:** 2026-12-21
 
-YT Word Catcher Pro is an open-source, zero-analytics YouTube subtitle translator and vocabulary tool available as a userscript and as a browser extension (Chrome, Firefox, Safari).
+YT Word Catcher Pro is an open-source, zero-analytics YouTube subtitle translator and vocabulary tool available as a userscript and as a browser extension (Chrome, Firefox).
 
 ## 1. Data We Collect
 **We do not collect, track, sell, or transmit any analytics, telemetry, browsing history, or personal identifiers to the author or any author-controlled server.**
 
 ## 2. Data Stored Locally on Your Device
 All application data is stored locally inside your browser:
-- **Browser extensions (Chrome, Firefox, Safari):** Preferences, saved vocabulary words, subtitle context snippets, YouTube timestamp links, and your optional DeepL API key are stored exclusively in `browser.storage.local` (isolated from web pages). Your DeepL API key is injected only by the extension background worker and is never exposed to YouTube page scripts.
+- **Browser extensions (Chrome, Firefox):** Preferences, saved vocabulary words, subtitle context snippets, YouTube timestamp links, and your optional DeepL API key are stored exclusively in `browser.storage.local` (isolated from web pages). Your DeepL API key is injected only by the extension background worker and is never exposed to YouTube page scripts.
 - **Userscript (Tampermonkey / Violentmonkey):** Data is stored in your userscript manager storage (`GM_getValue`/`GM_setValue`), with a `localStorage` resilience mirror on `youtube.com` for non-sensitive preferences and vocabulary. **Your DeepL API key is never written to `localStorage`.**
 
 ## 3. Data Sent to Third-Party Translation & TTS Providers

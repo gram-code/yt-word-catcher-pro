@@ -3,7 +3,7 @@
   "version": "11.0.0",
   "private": true,
   "type": "module",
-  "description": "Interactive YouTube subtitle translator, vocabulary builder, flashcards, and Anki exporter (userscript + Chrome/Firefox/Safari extensions)",
+  "description": "Interactive YouTube subtitle translator, vocabulary builder, flashcards, and Anki exporter (userscript + Chrome/Firefox extensions)",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,11 +15,9 @@
     "build:extensions": "node scripts/build-extensions.mjs",
     "build:chrome": "node scripts/build-extensions.mjs --target=chrome",
     "build:firefox": "node scripts/build-extensions.mjs --target=firefox",
-    "build:safari": "node scripts/build-extensions.mjs --target=safari",
-    "build:safari:xcode": "node scripts/build-safari-xcode.mjs",
     "pack:extensions": "node scripts/build-extensions.mjs --pack",
     "test": "node --test tests/*.test.mjs",
-    "check": "npm run build && node --check yt-word-catcher-pro.user.js && node --check dist/chrome/content.js && node --check dist/chrome/background.js && node --check dist/chrome/popup.js && node --check dist/chrome/options.js && node --check dist/firefox/content.js && node --check dist/safari/content.js && npm test"
+    "check": "npm run build && node --check yt-word-catcher-pro.user.js && node --check dist/chrome/content.js && node --check dist/chrome/background.js && node --check dist/chrome/popup.js && node --check dist/chrome/options.js && node --check dist/firefox/content.js && npm test"
   },
   "engines": {
     "node": ">=20"

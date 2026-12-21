@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Multi-target zero-dependency browser extension builder.
- * Emits unpacked MV3 extensions in dist/chrome, dist/firefox, and dist/safari
+ * Emits unpacked MV3 extensions in dist/chrome and dist/firefox
  * from the shared src/ core + extension/ platform layer.
- * Pass --target=chrome|firefox|safari|all and optional --pack to emit .zip packages.
+ * Pass --target=chrome|firefox|all and optional --pack to emit .zip packages.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const EXT_DIR = path.join(ROOT, 'extension');
 const SHARED_DIR = path.join(EXT_DIR, 'shared');
 const TARGETS_DIR = path.join(EXT_DIR, 'targets');
 const DIST_DIR = path.join(ROOT, 'dist');
-const VALID_TARGETS = ['chrome', 'firefox', 'safari'];
+const VALID_TARGETS = ['chrome', 'firefox'];
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
