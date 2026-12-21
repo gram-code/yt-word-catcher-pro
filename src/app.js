@@ -207,8 +207,11 @@ export class YTWordCatcherApp {
     };
   }
 
-  openSettingsModal() {
-    if (this.activeModal) return;
+  openSettingsModal({ switchFromActive = false } = {}) {
+    if (this.activeModal) {
+      if (!switchFromActive || this.activeModal instanceof SettingsModal) return;
+      this.activeModal.close({ handoff: true, resumeVideo: false });
+    }
     const freshCfg = this.store.reloadConfig();
     const lc = this._modalLifecycle();
     new SettingsModal({
@@ -230,8 +233,14 @@ export class YTWordCatcherApp {
     });
   }
 
-  openVocabularyModal() {
-    if (this.activeModal) return;
+  openVocabularyModal({ switchFromActive = false } = {}) {
+    if (this.activeModal) {
+      if (!switchFromActive || this.activeModal instanceof VocabularyModal) return;
+      if (this.activeModal instanceof SettingsModal && !this.activeModal._saved) {
+        this._applyConfig(this.store.getConfig());
+      }
+      this.activeModal.close({ handoff: true, resumeVideo: false });
+    }
     this.store.reloadWords();
     const lc = this._modalLifecycle();
     new VocabularyModal({

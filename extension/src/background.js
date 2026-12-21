@@ -132,9 +132,12 @@ export function createBackgroundController({
       });
 
       if (checked.responseType === 'arraybuffer') {
+        if (!res.ok) {
+          return { ok: false, status: res.status, responseBase64: '' };
+        }
         const buf = await res.arrayBuffer();
         return {
-          ok: res.ok,
+          ok: true,
           status: res.status,
           responseBase64: bytesToBase64(new Uint8Array(buf)),
         };

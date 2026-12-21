@@ -90,6 +90,10 @@ export function reloadTab(api, tabId) {
   return callApi(api, api?.tabs, 'reload', [tabId]);
 }
 
+export function createTab(api, createProperties) {
+  return callApi(api, api?.tabs, 'create', [createProperties]);
+}
+
 export function openOptionsPage(api) {
   return callApi(api, api?.runtime, 'openOptionsPage', []);
 }

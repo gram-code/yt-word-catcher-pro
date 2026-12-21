@@ -278,6 +278,27 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(outBytes[255], 0xAB);
     assert.equal(seenInit.credentials, 'omit');
 
+    // Non-OK arraybuffer response must skip reading/encoding body to base64
+    let abCalled = false;
+    const errBg = createBackgroundController({
+      runtimeId: 'ext-self',
+      fetchImpl: async () => ({
+        ok: false,
+        status: 429,
+        arrayBuffer: async () => { abCalled = true; return new ArrayBuffer(10); },
+      }),
+    });
+    const errRes = await errBg.handleMessage({
+      type: 'ywc:http',
+      method: 'GET',
+      url: 'https://translate.google.com/translate_tts?q=hi',
+      responseType: 'arraybuffer',
+    }, { id: 'ext-self' });
+    assert.equal(errRes.ok, false);
+    assert.equal(errRes.status, 429);
+    assert.equal(errRes.responseBase64, '');
+    assert.equal(abCalled, false);
+
     // Abort in-flight request via ywc:http-abort
     let fetchAborted = false;
     const abortBg = createBackgroundController({

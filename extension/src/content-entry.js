@@ -32,12 +32,12 @@ async function bootExtensionContent() {
         return;
       }
       if (msg.type === 'ywc:open-vocab') {
-        app.openVocabularyModal();
+        app.openVocabularyModal({ switchFromActive: true });
         sendResponse({ ok: true });
         return;
       }
       if (msg.type === 'ywc:open-settings') {
-        app.openSettingsModal();
+        app.openSettingsModal({ switchFromActive: true });
         sendResponse({ ok: true });
         return;
       }

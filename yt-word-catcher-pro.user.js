@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        11.0.1
+// @version        11.0.2
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -2036,8 +2036,19 @@
         return;
       }
       if (e.key === 'Tab') {
+        const isVisible = el => {
+          if (typeof el.getClientRects === 'function') {
+            return el.getClientRects().length > 0;
+          }
+          let cur = el;
+          while (cur) {
+            if (cur.style && cur.style.display === 'none') return false;
+            cur = cur.parentNode;
+          }
+          return true;
+        };
         const focusables = this.modal.querySelectorAll
-          ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+          ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(isVisible)
           : [];
         if (focusables.length > 0) {
           const active = this.shadow?.activeElement;
@@ -3083,7 +3094,8 @@
       this.pairs.forEach(p => this.updatePairPill(p));
       this.loadPair(this.pair);
       this._cardsDirty = true;
-      if (this._activeTab === 'cards' && this._cardsEmpty && this.list.length > 0 && this._rebuildFlashcardPanel) {
+      const isNowEmpty = this.list.length === 0;
+      if (this._activeTab === 'cards' && isNowEmpty !== this._cardsEmpty && this._rebuildFlashcardPanel) {
         this._rebuildFlashcardPanel();
       }
       if (this._renderListItems) this._renderListItems();
@@ -3174,6 +3186,7 @@
         panels.cards = nextPanel;
         this._cardsDirty = false;
         if (this._activeTab === 'cards' && this.cardKeyHandler) {
+          window.removeEventListener('keydown', this.cardKeyHandler, true);
           window.addEventListener('keydown', this.cardKeyHandler, true);
         }
       };
@@ -3186,8 +3199,8 @@
         Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
         Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
         if (this.cardKeyHandler) {
+          window.removeEventListener('keydown', this.cardKeyHandler, true);
           if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
-          else window.removeEventListener('keydown', this.cardKeyHandler, true);
         }
         if (name === 'list' && this._renderListItems) this._renderListItems();
       };
@@ -3349,13 +3362,14 @@
           rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
           return;
         }
-        const q = String(searchInp.value || '').trim().toLowerCase();
-        const filtered = q
+        const qStudy = normalizeWordKey(searchInp.value, pairStudy);
+        const qNative = normalizeWordKey(searchInp.value, pairNative);
+        const filtered = (qStudy || qNative)
           ? this.list.filter(item => (
-            String(item.w || '').toLowerCase().includes(q)
-            || String(item.tr || '').toLowerCase().includes(q)
-            || String(item.read || '').toLowerCase().includes(q)
-            || String(item.ctx || '').toLowerCase().includes(q)
+            (qStudy && normalizeWordKey(item.w, pairStudy).includes(qStudy))
+            || (qNative && normalizeWordKey(item.tr, pairNative).includes(qNative))
+            || (qStudy && normalizeWordKey(item.read, 'en').includes(qStudy))
+            || (qStudy && normalizeWordKey(item.ctx, pairStudy).includes(qStudy))
           ))
           : this.list;
 
@@ -4022,8 +4036,11 @@
       };
     }
 
-    openSettingsModal() {
-      if (this.activeModal) return;
+    openSettingsModal({ switchFromActive = false } = {}) {
+      if (this.activeModal) {
+        if (!switchFromActive || this.activeModal instanceof SettingsModal) return;
+        this.activeModal.close({ handoff: true, resumeVideo: false });
+      }
       const freshCfg = this.store.reloadConfig();
       const lc = this._modalLifecycle();
       new SettingsModal({
@@ -4045,8 +4062,14 @@
       });
     }
 
-    openVocabularyModal() {
-      if (this.activeModal) return;
+    openVocabularyModal({ switchFromActive = false } = {}) {
+      if (this.activeModal) {
+        if (!switchFromActive || this.activeModal instanceof VocabularyModal) return;
+        if (this.activeModal instanceof SettingsModal && !this.activeModal._saved) {
+          this._applyConfig(this.store.getConfig());
+        }
+        this.activeModal.close({ handoff: true, resumeVideo: false });
+      }
       this.store.reloadWords();
       const lc = this._modalLifecycle();
       new VocabularyModal({

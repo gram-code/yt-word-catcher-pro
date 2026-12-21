@@ -98,8 +98,19 @@ export class BaseModal {
       return;
     }
     if (e.key === 'Tab') {
+      const isVisible = el => {
+        if (typeof el.getClientRects === 'function') {
+          return el.getClientRects().length > 0;
+        }
+        let cur = el;
+        while (cur) {
+          if (cur.style && cur.style.display === 'none') return false;
+          cur = cur.parentNode;
+        }
+        return true;
+      };
       const focusables = this.modal.querySelectorAll
-        ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+        ? [...this.modal.querySelectorAll('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')].filter(isVisible)
         : [];
       if (focusables.length > 0) {
         const active = this.shadow?.activeElement;

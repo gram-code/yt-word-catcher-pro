@@ -556,9 +556,57 @@ describe('UI modals & SubtitleSelectionController', () => {
       emptyModal.syncExternalWords(emptyMap);
       assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word').length, 1);
       assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word')[0].textContent, 'imported');
+
+      // Clearing all words externally while on Flashcards must also clear the card view immediately
+      emptyMap = { 'en-ru': [] };
+      emptyModal.syncExternalWords(emptyMap);
+      assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word').length, 0);
       emptyModal.close({ handoff: false, resumeVideo: false });
 
-      // Alt+Shift+Y toggles custom subtitles enabled state in YTWordCatcherApp
+      // Word List search handles Turkish İ/I and Unicode NFD/NFC cleanly
+      const trMap = {
+        'tr-en': [
+          { w: 'İstanbul', tr: 'Istanbul', read: '', ctx: 'İstanbul güzel', url: '' },
+          { w: 'IŞIK', tr: 'light', read: '', ctx: '', url: '' },
+        ],
+      };
+      const trModal = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'tr-en',
+        getWordsMap: () => trMap,
+        onOpen: () => {},
+        onClose: () => {},
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+      const trTabs = trModal.modal.querySelectorAll('.ywc-tab');
+      trTabs[1].onclick();
+      const trSearch = trModal.modal.querySelectorAll('.ywc-search-input')[0];
+      trSearch.value = 'istanbul';
+      trSearch.oninput();
+      assert.equal(trModal.modal.querySelectorAll('.ywc-word-row').length, 1);
+      trSearch.value = 'ışık';
+      trSearch.oninput();
+      assert.equal(trModal.modal.querySelectorAll('.ywc-word-row').length, 1);
+      trModal.close({ handoff: false, resumeVideo: false });
+
+      // BaseModal Tab focus-trap skips display:none elements
+      const focusModal = new BaseModal('Focus Trap');
+      const hiddenBtn = document.createElement('button');
+      hiddenBtn.style.display = 'none';
+      const visibleBtn = document.createElement('button');
+      let focused = null;
+      focusModal.btnX.focus = () => { focused = 'btnX'; };
+      visibleBtn.focus = () => { focused = 'visible'; };
+      hiddenBtn.focus = () => { focused = 'hidden'; };
+      focusModal.modal.append(visibleBtn, hiddenBtn);
+      focusModal.modal.querySelectorAll = () => [focusModal.btnX, visibleBtn, hiddenBtn];
+      focusModal.shadow.activeElement = focusModal.btnX;
+      dom.dispatchWindow('keydown', { key: 'Tab', shiftKey: true, preventDefault() {}, stopPropagation() {} });
+      assert.equal(focused, 'visible');
+      focusModal.close({ handoff: false, resumeVideo: false });
+
+      // Alt+Shift+Y toggles custom subtitles enabled state, and switchFromActive swaps modals cleanly
       const store = new AppStore(new UserscriptStorageAdapter({ localStorage: null, windowObj: null }), { browserLang: 'en-US' });
       const app = new YTWordCatcherApp(null, {
         store,
@@ -582,6 +630,13 @@ describe('UI modals & SubtitleSelectionController', () => {
         stopPropagation() {},
       });
       assert.equal(app.store.getConfig().enabled, false);
+
+      app.openSettingsModal();
+      assert.ok(app.activeModal instanceof SettingsModal);
+      app.openVocabularyModal({ switchFromActive: true });
+      assert.ok(app.activeModal instanceof VocabularyModal);
+      app.openSettingsModal({ switchFromActive: true });
+      assert.ok(app.activeModal instanceof SettingsModal);
       app.destroy();
     } finally {
       if (savedLoc === undefined) delete globalThis.location;

@@ -2,7 +2,9 @@ import { ALLOWED_API_HOSTS, LANGUAGES, THEMES, TRANS_LANGS } from '../../src/con
 import { I18n } from '../../src/i18n/i18n.js';
 import { AppStore } from '../../src/storage/app-store.js';
 import {
+  createTab,
   getExtensionApi,
+  openOptionsPage,
   permissionsContains,
   permissionsRequest,
   queryActiveTab,
@@ -70,13 +72,16 @@ function isYouTubeTabUrl(url) {
   }
 }
 
-function openExtensionDashboard(api, hash) {
+async function openExtensionDashboard(api, hash) {
   const url = api?.runtime?.getURL ? api.runtime.getURL(`options.html#${hash}`) : '';
   if (url && api?.tabs?.create) {
-    try { api.tabs.create({ url }); return; } catch {}
+    try {
+      await createTab(api, { url });
+      return;
+    } catch {}
   }
   if (api?.runtime?.openOptionsPage) {
-    try { api.runtime.openOptionsPage(); } catch {}
+    try { await openOptionsPage(api); } catch {}
   }
 }
 
@@ -250,7 +255,7 @@ async function initPopup() {
         return;
       }
     }
-    openExtensionDashboard(api, 'vocab');
+    await openExtensionDashboard(api, 'vocab');
     window.close();
   });
 
@@ -262,7 +267,7 @@ async function initPopup() {
         return;
       }
     }
-    openExtensionDashboard(api, 'settings');
+    await openExtensionDashboard(api, 'settings');
     window.close();
   });
 }

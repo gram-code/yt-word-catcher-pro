@@ -1,6 +1,6 @@
 import { PAIR_RE, toHtmlLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
-import { isValidWord, studyLangFromPair } from '../domain/schema.js';
+import { isValidWord, normalizeWordKey, studyLangFromPair } from '../domain/schema.js';
 import { AnkiExporter } from '../utils/anki-exporter.js';
 import { DOM } from '../utils/dom.js';
 import { BaseModal } from './base-modal.js';
@@ -92,7 +92,8 @@ export class VocabularyModal extends BaseModal {
     this.pairs.forEach(p => this.updatePairPill(p));
     this.loadPair(this.pair);
     this._cardsDirty = true;
-    if (this._activeTab === 'cards' && this._cardsEmpty && this.list.length > 0 && this._rebuildFlashcardPanel) {
+    const isNowEmpty = this.list.length === 0;
+    if (this._activeTab === 'cards' && isNowEmpty !== this._cardsEmpty && this._rebuildFlashcardPanel) {
       this._rebuildFlashcardPanel();
     }
     if (this._renderListItems) this._renderListItems();
@@ -183,6 +184,7 @@ export class VocabularyModal extends BaseModal {
       panels.cards = nextPanel;
       this._cardsDirty = false;
       if (this._activeTab === 'cards' && this.cardKeyHandler) {
+        window.removeEventListener('keydown', this.cardKeyHandler, true);
         window.addEventListener('keydown', this.cardKeyHandler, true);
       }
     };
@@ -195,8 +197,8 @@ export class VocabularyModal extends BaseModal {
       Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
       Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
       if (this.cardKeyHandler) {
+        window.removeEventListener('keydown', this.cardKeyHandler, true);
         if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
-        else window.removeEventListener('keydown', this.cardKeyHandler, true);
       }
       if (name === 'list' && this._renderListItems) this._renderListItems();
     };
@@ -358,13 +360,14 @@ export class VocabularyModal extends BaseModal {
         rowsWrap.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
         return;
       }
-      const q = String(searchInp.value || '').trim().toLowerCase();
-      const filtered = q
+      const qStudy = normalizeWordKey(searchInp.value, pairStudy);
+      const qNative = normalizeWordKey(searchInp.value, pairNative);
+      const filtered = (qStudy || qNative)
         ? this.list.filter(item => (
-          String(item.w || '').toLowerCase().includes(q)
-          || String(item.tr || '').toLowerCase().includes(q)
-          || String(item.read || '').toLowerCase().includes(q)
-          || String(item.ctx || '').toLowerCase().includes(q)
+          (qStudy && normalizeWordKey(item.w, pairStudy).includes(qStudy))
+          || (qNative && normalizeWordKey(item.tr, pairNative).includes(qNative))
+          || (qStudy && normalizeWordKey(item.read, 'en').includes(qStudy))
+          || (qStudy && normalizeWordKey(item.ctx, pairStudy).includes(qStudy))
         ))
         : this.list;
 
