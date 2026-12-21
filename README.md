@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-11.0-blue" alt="Version 11.0" height="20" />
+  <img src="https://img.shields.io/badge/version-11.0.1-blue" alt="Version 11.0.1" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/targets-Userscript%20%7C%20Chrome%20%7C%20Firefox-orange" alt="Userscript | Chrome | Firefox" height="20" />

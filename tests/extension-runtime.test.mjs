@@ -344,7 +344,19 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
         const msgs = JSON.parse(fs.readFileSync(msgFile, 'utf8'));
         assert.ok(msgs.extName?.message);
         assert.ok(msgs.extDescription?.message);
+        assert.ok(
+          msgs.extName.message.length <= 45,
+          `extName too long for AMO (${locale}: ${msgs.extName.message.length} > 45)`
+        );
+        assert.ok(
+          msgs.extDescription.message.length <= 132,
+          `extDescription too long for CWS/AMO (${locale}: ${msgs.extDescription.message.length} > 132)`
+        );
       }
+
+      const optionsHtml = fs.readFileSync(path.join(dir, 'options.html'), 'utf8');
+      assert.equal(/<style\b/i.test(optionsHtml), false, 'options.html should not contain inline <style>');
+      assert.equal(/<script[^>]*>[^<]+<\/script>/i.test(optionsHtml), false, 'options.html should not contain inline <script>');
 
       for (const asset of ['popup.html', 'popup.css', 'options.html', 'rules-tts.json']) {
         assert.equal(fs.existsSync(path.join(dir, asset)), true, `Missing ${asset} in dist/${target}`);

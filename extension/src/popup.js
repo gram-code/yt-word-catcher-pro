@@ -13,6 +13,7 @@ import { ExtensionStorageAdapter } from './extension-storage-adapter.js';
 
 const POPUP_STRINGS = {
   en: {
+    vocabShort: 'Vocabulary',
     openDashboard: 'Vocabulary & Settings open in a dedicated tab when not on YouTube.',
     reloadNeeded: 'Reload this YouTube tab to activate interactive subtitles.',
     reloadBtn: 'Reload YouTube tab',
@@ -20,6 +21,7 @@ const POPUP_STRINGS = {
     permsBtn: 'Grant permissions',
   },
   ru: {
+    vocabShort: 'Словарь',
     openDashboard: 'Словарь и Настройки откроются в отдельной вкладке (вы не на YouTube).',
     reloadNeeded: 'Обновите вкладку YouTube, чтобы активировать интерактивные субтитры.',
     reloadBtn: 'Обновить вкладку YouTube',
@@ -27,6 +29,7 @@ const POPUP_STRINGS = {
     permsBtn: 'Выдать разрешения',
   },
   es: {
+    vocabShort: 'Vocabulario',
     openDashboard: 'Vocabulario y Ajustes se abrirán en una pestaña dedicada.',
     reloadNeeded: 'Recarga esta pestaña de YouTube para activar los subtítulos interactivos.',
     reloadBtn: 'Recargar pestaña de YouTube',
@@ -34,6 +37,7 @@ const POPUP_STRINGS = {
     permsBtn: 'Conceder permisos',
   },
   de: {
+    vocabShort: 'Wortschatz',
     openDashboard: 'Wortschatz und Einstellungen öffnen sich in einem eigenen Tab.',
     reloadNeeded: 'Lade diesen YouTube-Tab neu, um interaktive Untertitel zu aktivieren.',
     reloadBtn: 'YouTube-Tab neu laden',
@@ -41,6 +45,7 @@ const POPUP_STRINGS = {
     permsBtn: 'Berechtigungen erteilen',
   },
   fr: {
+    vocabShort: 'Vocabulaire',
     openDashboard: 'Le Vocabulaire et les Paramètres s\'ouvrent dans un onglet dédié.',
     reloadNeeded: 'Rechargez cet onglet YouTube pour activer les sous-titres interactifs.',
     reloadBtn: 'Recharger l\'onglet YouTube',
@@ -132,7 +137,7 @@ async function initPopup() {
     toggleLabel.textContent = I18n.t('toggle_enabled_label');
     studyLabel.textContent = I18n.t('study_lang_label');
     nativeLabel.textContent = I18n.t('native_lang_label');
-    btnVocab.textContent = `📖 ${I18n.t('tab_cards')} (${list.length})`;
+    btnVocab.textContent = `📖 ${localStr.vocabShort} (${list.length})`;
     btnSettings.textContent = `⚙️ ${I18n.t('btn_settings')}`;
     permsText.textContent = localStr.permsNeeded;
     permsBtn.textContent = localStr.permsBtn;

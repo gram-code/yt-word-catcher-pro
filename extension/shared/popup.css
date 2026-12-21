@@ -176,3 +176,30 @@ body {
   text-align: center;
   display: none;
 }
+
+body.ywc-options-body {
+  width: auto;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.ywc-options-card {
+  width: min(92vw, 460px);
+  background: var(--ywc-panel);
+  border: 1px solid var(--ywc-brd);
+  border-radius: 14px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ywc-options-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ywc-mut);
+  line-height: 1.45;
+}

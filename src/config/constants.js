@@ -157,5 +157,5 @@ export const YT_SELECTORS = {
   CAPTION_SEGMENT: '.ytp-caption-segment',
   RIGHT_CONTROLS: '.ytp-right-controls',
   SETTINGS_BTN: '.ytp-settings-button',
-  IGNORE_MUTATIONS: '.ytp-caption-window-container, .ywc-sub-container, .ywc-pop, .ytp-progress-bar-container, .ytp-time-display, .ytp-tooltip',
+  IGNORE_MUTATIONS: '.ytp-caption-window-container, .ywc-sub-container, .ywc-pop, .ytp-progress-bar-container, .ytp-time-display, .ytp-tooltip, .ytp-bezel, .ytp-spinner, .ytp-ce-element',
 };

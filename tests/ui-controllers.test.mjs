@@ -518,7 +518,7 @@ describe('UI modals & SubtitleSelectionController', () => {
       assert.equal(spoken.length, 1);
       assert.equal(spoken[0].lang, 'en');
 
-      // Switch to Word List tab and filter by search query
+      // Switch to Word List tab, filter, delete one word, then switch back to Flashcards -> deck must refresh!
       const tabs = modal.modal.querySelectorAll('.ywc-tab');
       assert.equal(tabs.length, 3);
       tabs[1].onclick();
@@ -529,7 +529,34 @@ describe('UI modals & SubtitleSelectionController', () => {
       searchInp.oninput();
       assert.equal(modal.modal.querySelectorAll('.ywc-word-row').length, 1);
 
+      const delBtn = modal.modal.querySelectorAll('.ywc-btn-danger-ghost').find(b => b.classList.contains('ywc-mini'));
+      assert.ok(delBtn);
+      delBtn.onclick();
+      assert.equal(wordsMap['en-ru'].length, 1);
+
+      tabs[0].onclick();
+      const cardWordEl = modal.modal.querySelectorAll('.ywc-card-word')[0];
+      assert.equal(cardWordEl.textContent, 'apple');
+
       modal.close({ handoff: false, resumeVideo: false });
+
+      // Initially empty modal receiving external words via syncExternalWords immediately populates Flashcards
+      let emptyMap = { 'en-ru': [] };
+      const emptyModal = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => emptyMap,
+        onOpen: () => {},
+        onClose: () => {},
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+      assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word').length, 0);
+      emptyMap = { 'en-ru': [{ w: 'imported', tr: 'импортировано', read: '', ctx: '', url: '' }] };
+      emptyModal.syncExternalWords(emptyMap);
+      assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word').length, 1);
+      assert.equal(emptyModal.modal.querySelectorAll('.ywc-card-word')[0].textContent, 'imported');
+      emptyModal.close({ handoff: false, resumeVideo: false });
 
       // Alt+Shift+Y toggles custom subtitles enabled state in YTWordCatcherApp
       const store = new AppStore(new UserscriptStorageAdapter({ localStorage: null, windowObj: null }), { browserLang: 'en-US' });

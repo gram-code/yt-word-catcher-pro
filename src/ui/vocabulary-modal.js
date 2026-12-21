@@ -26,6 +26,9 @@ export class VocabularyModal extends BaseModal {
     this.btnDlJson = null;
     this.btnClear = null;
     this._renderListItems = null;
+    this._rebuildFlashcardPanel = null;
+    this._cardsDirty = false;
+    this._cardsEmpty = true;
     this._activeTab = 'cards';
 
     this.wordsMap = opts.getWordsMap();
@@ -88,6 +91,10 @@ export class VocabularyModal extends BaseModal {
     });
     this.pairs.forEach(p => this.updatePairPill(p));
     this.loadPair(this.pair);
+    this._cardsDirty = true;
+    if (this._activeTab === 'cards' && this._cardsEmpty && this.list.length > 0 && this._rebuildFlashcardPanel) {
+      this._rebuildFlashcardPanel();
+    }
     if (this._renderListItems) this._renderListItems();
     this.refreshExportContent();
   }
@@ -159,9 +166,32 @@ export class VocabularyModal extends BaseModal {
       list: this.createListTab(),
       export: this.createExportTab(),
     };
+    this._cardsDirty = false;
+
+    this._rebuildFlashcardPanel = () => {
+      if (this.cardKeyHandler) {
+        window.removeEventListener('keydown', this.cardKeyHandler, true);
+        this.cardKeyHandler = null;
+      }
+      const oldPanel = panels.cards;
+      const nextPanel = this.createFlashcardTab();
+      nextPanel.classList.toggle('active', this._activeTab === 'cards');
+      if (oldPanel && oldPanel.parentNode === this.contentWrap) {
+        this.contentWrap.insertBefore(nextPanel, oldPanel);
+        oldPanel.remove();
+      }
+      panels.cards = nextPanel;
+      this._cardsDirty = false;
+      if (this._activeTab === 'cards' && this.cardKeyHandler) {
+        window.addEventListener('keydown', this.cardKeyHandler, true);
+      }
+    };
 
     const activateTab = name => {
       this._activeTab = name;
+      if (name === 'cards' && this._cardsDirty && this._rebuildFlashcardPanel) {
+        this._rebuildFlashcardPanel();
+      }
       Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
       Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
       if (this.cardKeyHandler) {
@@ -183,9 +213,11 @@ export class VocabularyModal extends BaseModal {
   createFlashcardTab() {
     const fcContent = DOM.el('div', 'ywc-tab-content');
     if (this.list.length === 0) {
+      this._cardsEmpty = true;
       fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
       return fcContent;
     }
+    this._cardsEmpty = false;
     const shuffled = [...this.list];
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -254,6 +286,7 @@ export class VocabularyModal extends BaseModal {
       this.refreshExportContent();
       shuffled.splice(idx, 1);
       if (shuffled.length === 0) {
+        this._cardsEmpty = true;
         if (this.cardKeyHandler) {
           window.removeEventListener('keydown', this.cardKeyHandler, true);
           this.cardKeyHandler = null;
@@ -393,6 +426,7 @@ export class VocabularyModal extends BaseModal {
         btnDel.onclick = () => {
           this.list = this.opts.onDeleteWord(item.w, this.pair);
           this.wordsMap = this.opts.getWordsMap();
+          this._cardsDirty = true;
           this.updatePairPill(this.pair);
           this.refreshExportContent();
           renderRows();

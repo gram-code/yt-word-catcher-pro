@@ -1,8 +1,8 @@
 {
   "extName": {
-    "message": "YT Word Catcher Pro — Переводчик субтитров YouTube"
+    "message": "YT Word Catcher Pro — Субтитры YouTube"
   },
   "extDescription": {
-    "message": "Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 14 языков."
+    "message": "Перевод слов и фраз в субтитрах YouTube по клику: словари, карточки, озвучка TTS, экспорт в Anki и 14 языков."
   }
 }

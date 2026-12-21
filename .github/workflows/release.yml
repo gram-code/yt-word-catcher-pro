@@ -1,0 +1,36 @@
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify build and test suite
+        run: npm run check
+
+      - name: Pack browser extension archives
+        run: npm run pack:extensions
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            yt-word-catcher-pro.user.js
+            dist/packages/yt-word-catcher-pro-chrome-*.zip
+            dist/packages/yt-word-catcher-pro-firefox-*.zip

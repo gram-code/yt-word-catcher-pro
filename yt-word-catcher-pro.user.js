@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        11.0
+// @version        11.0.1
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -200,7 +200,7 @@
     CAPTION_SEGMENT: '.ytp-caption-segment',
     RIGHT_CONTROLS: '.ytp-right-controls',
     SETTINGS_BTN: '.ytp-settings-button',
-    IGNORE_MUTATIONS: '.ytp-caption-window-container, .ywc-sub-container, .ywc-pop, .ytp-progress-bar-container, .ytp-time-display, .ytp-tooltip',
+    IGNORE_MUTATIONS: '.ytp-caption-window-container, .ywc-sub-container, .ywc-pop, .ytp-progress-bar-container, .ytp-time-display, .ytp-tooltip, .ytp-bezel, .ytp-spinner, .ytp-ce-element',
   };
 
   // --- src/i18n/en.js ---
@@ -3017,6 +3017,9 @@
       this.btnDlJson = null;
       this.btnClear = null;
       this._renderListItems = null;
+      this._rebuildFlashcardPanel = null;
+      this._cardsDirty = false;
+      this._cardsEmpty = true;
       this._activeTab = 'cards';
 
       this.wordsMap = opts.getWordsMap();
@@ -3079,6 +3082,10 @@
       });
       this.pairs.forEach(p => this.updatePairPill(p));
       this.loadPair(this.pair);
+      this._cardsDirty = true;
+      if (this._activeTab === 'cards' && this._cardsEmpty && this.list.length > 0 && this._rebuildFlashcardPanel) {
+        this._rebuildFlashcardPanel();
+      }
       if (this._renderListItems) this._renderListItems();
       this.refreshExportContent();
     }
@@ -3150,9 +3157,32 @@
         list: this.createListTab(),
         export: this.createExportTab(),
       };
+      this._cardsDirty = false;
+
+      this._rebuildFlashcardPanel = () => {
+        if (this.cardKeyHandler) {
+          window.removeEventListener('keydown', this.cardKeyHandler, true);
+          this.cardKeyHandler = null;
+        }
+        const oldPanel = panels.cards;
+        const nextPanel = this.createFlashcardTab();
+        nextPanel.classList.toggle('active', this._activeTab === 'cards');
+        if (oldPanel && oldPanel.parentNode === this.contentWrap) {
+          this.contentWrap.insertBefore(nextPanel, oldPanel);
+          oldPanel.remove();
+        }
+        panels.cards = nextPanel;
+        this._cardsDirty = false;
+        if (this._activeTab === 'cards' && this.cardKeyHandler) {
+          window.addEventListener('keydown', this.cardKeyHandler, true);
+        }
+      };
 
       const activateTab = name => {
         this._activeTab = name;
+        if (name === 'cards' && this._cardsDirty && this._rebuildFlashcardPanel) {
+          this._rebuildFlashcardPanel();
+        }
         Object.entries(tabBtns).forEach(([k, b]) => b.classList.toggle('active', k === name));
         Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
         if (this.cardKeyHandler) {
@@ -3174,9 +3204,11 @@
     createFlashcardTab() {
       const fcContent = DOM.el('div', 'ywc-tab-content');
       if (this.list.length === 0) {
+        this._cardsEmpty = true;
         fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
         return fcContent;
       }
+      this._cardsEmpty = false;
       const shuffled = [...this.list];
       for (let i = shuffled.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -3245,6 +3277,7 @@
         this.refreshExportContent();
         shuffled.splice(idx, 1);
         if (shuffled.length === 0) {
+          this._cardsEmpty = true;
           if (this.cardKeyHandler) {
             window.removeEventListener('keydown', this.cardKeyHandler, true);
             this.cardKeyHandler = null;
@@ -3384,6 +3417,7 @@
           btnDel.onclick = () => {
             this.list = this.opts.onDeleteWord(item.w, this.pair);
             this.wordsMap = this.opts.getWordsMap();
+            this._cardsDirty = true;
             this.updatePairPill(this.pair);
             this.refreshExportContent();
             renderRows();

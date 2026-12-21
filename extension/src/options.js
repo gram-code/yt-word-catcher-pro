@@ -51,7 +51,10 @@ async function initOptionsPage() {
       resolveProviderOrder: cfg => transManager.resolveOrder(cfg),
       getProvider: id => transManager.getProvider(id),
       onOpen: m => { activeModal = m; },
-      onClose: m => { if (activeModal === m) activeModal = null; },
+      onClose: m => {
+        tts.stop();
+        if (activeModal === m) activeModal = null;
+      },
       onPreviewTheme: theme => {
         root.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, theme) ? theme : 'youtube');
         if (activeModal) activeModal.setTheme(theme);
@@ -74,7 +77,10 @@ async function initOptionsPage() {
       initialPair: store.getPairKey(),
       getWordsMap: () => store.getWordsMap(),
       onOpen: m => { activeModal = m; },
-      onClose: m => { if (activeModal === m) activeModal = null; },
+      onClose: m => {
+        tts.stop();
+        if (activeModal === m) activeModal = null;
+      },
       onOpenSettings: () => openSettings(),
       onSpeak: (word, studyLang) => tts.speak(word, studyLang, store.getConfig().ttsOrder),
       onImportBackup: raw => store.importWordsBackup(raw),

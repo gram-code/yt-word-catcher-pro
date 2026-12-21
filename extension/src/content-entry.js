@@ -24,30 +24,31 @@ async function bootExtensionContent() {
   if (api.runtime?.onMessage?.addListener) {
     const runtimeId = api.runtime.id || '';
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-      if (runtimeId && sender?.id !== runtimeId) return false;
-      if (!msg || typeof msg !== 'object') return false;
+      if (runtimeId && sender?.id !== runtimeId) return;
+      if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'ywc:ping') {
         sendResponse({ ok: true, enabled: app.store.getConfig().enabled });
-        return false;
+        return;
       }
       if (msg.type === 'ywc:open-vocab') {
         app.openVocabularyModal();
         sendResponse({ ok: true });
-        return false;
+        return;
       }
       if (msg.type === 'ywc:open-settings') {
         app.openSettingsModal();
         sendResponse({ ok: true });
-        return false;
+        return;
       }
       if (msg.type === 'ywc:toggle-enabled') {
         const next = typeof msg.enabled === 'boolean' ? msg.enabled : !app.store.getConfig().enabled;
         app.setEnabled(next);
-        sendResponse({ ok: true, enabled: app.store.getConfig().enabled });
-        return false;
+        storageAdapter.flush()
+          .then(() => { try { sendResponse({ ok: true, enabled: app.store.getConfig().enabled }); } catch {} })
+          .catch(() => { try { sendResponse({ ok: true, enabled: app.store.getConfig().enabled }); } catch {} });
+        return true;
       }
-      return false;
     });
   }
 
