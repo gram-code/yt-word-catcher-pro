@@ -12,6 +12,53 @@ A 100% free, open-source interactive YouTube subtitle translator and vocabulary 
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <a href="./screenshots/01-subtitle-translation.png">
+    <img src="./screenshots/01-subtitle-translation.png" alt="Click or drag-select any YouTube subtitle phrase for instant translation and pronunciation" width="100%" />
+  </a>
+  <br />
+  <sub><b>Instant Subtitle Translation</b> — click a word or drag-select a phrase directly in YouTube captions with auto-pause, TTS &amp; one-click save</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="./screenshots/02-flashcards.png">
+        <img src="./screenshots/02-flashcards.png" alt="Flashcards with audio pronunciation and keyboard shortcuts" width="100%" />
+      </a>
+      <br />
+      <sub><b>Flashcards</b> — shuffled review with TTS pronunciation &amp; keyboard shortcuts</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="./screenshots/03-word-list.png">
+        <img src="./screenshots/03-word-list.png" alt="Searchable Word List with highlighted subtitle context and video replay" width="100%" />
+      </a>
+      <br />
+      <sub><b>Word List</b> — instant search, highlighted context &amp; one-click video replay</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="./screenshots/04-anki-export.png">
+        <img src="./screenshots/04-anki-export.png" alt="Anki TSV export, all-decks ZIP export, and JSON backup/import" width="100%" />
+      </a>
+      <br />
+      <sub><b>Export &amp; Backup</b> — Anki <code>.txt</code> / <code>.zip</code> decks &amp; <code>.json</code> backup/import</sub>
+    </td>
+    <td align="center" width="50%">
+      <a href="./screenshots/05-preferences.png">
+        <img src="./screenshots/05-preferences.png" alt="Preferences modal with language pairs and 4 translation engines" width="100%" />
+      </a>
+      <br />
+      <sub><b>Preferences</b> — language pairs, 4 translation engines, TTS &amp; themes</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## About This Project (Vibe-Coded Disclaimer)
 
 This project was **vibe-coded with AI** — iteratively built, audited for security, hardened, and cleaned up with AI coding assistants.
