@@ -19,7 +19,7 @@ export const LOCALE_EN = {
   tab_interface: '🎨 Appearance',
   tab_translation: '🌐 Language & Engine',
   toggle_enabled_label: 'Enable custom interactive subtitles',
-  toggle_enabled_hint: 'Turn off to restore native YouTube captions without disabling the script.',
+  toggle_enabled_hint: 'Turn off to restore native YouTube captions without disabling YT Word Catcher.',
   ui_lang_label: 'Interface Language',
   theme_label: 'Subtitle Palette',
   theme_classic: 'Classic Amber', theme_youtube: 'YouTube Native',

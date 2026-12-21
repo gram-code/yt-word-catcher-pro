@@ -225,5 +225,48 @@ describe('HttpClient & TranslationManager', () => {
     assert.equal(deepl.isAvailable({ ...DEFAULT_CONFIG, deeplKey: 'abc-123:fx' }), false);
     edgeTm.resetProviderCooldown('deepl');
     assert.equal(deepl.isAvailable({ ...DEFAULT_CONFIG, deeplKey: 'abc-123:fx' }), true);
+
+    // resetAllCooldowns clears all providers
+    edgeTm.getProvider('google').setCooldown(30_000);
+    edgeTm.getProvider('mymemory').setCooldown(30_000);
+    edgeTm.resetAllCooldowns();
+    assert.equal(edgeTm.getProvider('google').isAvailable(DEFAULT_CONFIG), true);
+    assert.equal(edgeTm.getProvider('mymemory').isAvailable(DEFAULT_CONFIG), true);
+  });
+
+  it('returns clean localized errors on HTML-200 / null JSON responses and cleans up AbortSignal on sync transport throw', async () => {
+    const htmlClient = new HttpClient(opts => {
+      queueMicrotask(() => opts.onload({ status: 200, responseText: '<html>Captcha</html>' }));
+      return { abort() {} };
+    });
+    const htmlTm = new TranslationManager(htmlClient, k => k);
+    await assert.rejects(
+      htmlTm.translate('hello', { ...DEFAULT_CONFIG, providerOrder: ['google'] }),
+      err => err.message.includes('Google: err_empty') && !err.message.includes('Unexpected token')
+    );
+
+    const nullClient = new HttpClient(opts => {
+      queueMicrotask(() => opts.onload({ status: 200, responseText: 'null' }));
+      return { abort() {} };
+    });
+    const nullTm = new TranslationManager(nullClient, k => k);
+    await assert.rejects(
+      nullTm.translate('hello', { ...DEFAULT_CONFIG, providerOrder: ['google'] }),
+      err => err.message.includes('Google: err_empty') && !err.message.includes('Cannot read properties')
+    );
+
+    // Sync transport throw must remove abort listener cleanly and reject with HttpError('network')
+    let removedAbortListener = false;
+    const fakeSignal = {
+      aborted: false,
+      addEventListener() {},
+      removeEventListener(type) { if (type === 'abort') removedAbortListener = true; },
+    };
+    const throwingClient = new HttpClient(() => { throw new Error('boom'); });
+    await assert.rejects(
+      throwingClient.request({ url: 'https://translate.googleapis.com/translate_a/single' }, fakeSignal),
+      err => err instanceof HttpError && err.code === 'network'
+    );
+    assert.equal(removedAbortListener, true);
   });
 });

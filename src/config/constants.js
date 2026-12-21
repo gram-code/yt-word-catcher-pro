@@ -18,7 +18,16 @@ export const LANGUAGES = {
 export const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
 export const TRANS_LANGS = Object.keys(LANGUAGES);
 
-export const PROVIDER_IDS = ['google', 'edge', 'deepl', 'mymemory'];
+export const PROVIDER_META = {
+  google:   { id: 'google',   name: 'Google',   badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint', needKey: false },
+  edge:     { id: 'edge',     name: 'MS Bing',  badgeKey: 'prov_edge_badge',   hintKey: 'prov_edge_hint',   needKey: false },
+  deepl:    { id: 'deepl',    name: 'DeepL',    badgeKey: 'prov_deepl_badge',  hintKey: 'prov_deepl_hint',  needKey: true },
+  mymemory: { id: 'mymemory', name: 'MyMemory', badgeKey: 'prov_mm_badge',     hintKey: 'prov_mm_hint',     needKey: false },
+};
+export const PROVIDER_IDS = Object.keys(PROVIDER_META);
+export function getProviderMeta(id) {
+  return Object.hasOwn(PROVIDER_META, id) ? PROVIDER_META[id] : PROVIDER_META.google;
+}
 export const TTS_ENGINES = [
   { id: 'google', nameKey: 'tts_google', hintKey: 'tts_google_hint' },
   { id: 'os',     nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
@@ -106,13 +115,21 @@ export const ALLOWED_API_PATHS = {
   'api.deepl.com': ['/v2/translate'],
 };
 
+// Match YouTube system caption notices (anchored so real speech mentioning
+// "auto-generated" or "click for settings" is never discarded).
 export const CAPTION_JUNK = [
-  /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
-  /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,
-  /klicke für einstellungen/i, /cliquez pour les paramètres/i,
-  /自動生成/, /設定をクリック/,
-  /自动生成/, /自動產生/, /点击以进行设置/, /按一下即可開啟設定/,
-  /자동\s*생성/, /설정을\s*보려면\s*클릭/,
+  /^.{0,40}[(（]\s*(?:auto-?generated|generados?\s+automáticamente|automatisch\s+erzeugt|générés?\s+automatiquement|созданы\s+автоматически|автоматически\s+создан[^)）]*|自動生成|自动生成|自動產生|자동\s*생성[^)）]*)\s*[)）]$/i,
+  /^(?:captions?\s+)?auto-?generated\.?$/i,
+  /^(?:субтитры\s+)?(?:созданы\s+автоматически|автоматически\s+созданы)\.?$/i,
+  /^(?:自動生成|自动生成|自動產生|자동\s*생성됨?)$/,
+  /^click\s*(?:⚙|⚙️)?\s*for\s+settings\.?$/i,
+  /^нажмите\s*(?:⚙|⚙️)?\s*для\s+настроек\.?$/i,
+  /^haz\s+clic\s*(?:⚙|⚙️)?\s*para\s+configurar\.?$/i,
+  /^klicke\s*(?:⚙|⚙️)?\s*für\s+einstellungen\.?$/i,
+  /^cliquez\s*(?:⚙|⚙️)?\s*pour\s+les\s+paramètres\.?$/i,
+  /^設定をクリック$/,
+  /^(?:点击以进行设置|按一下即可開啟設定)$/,
+  /^설정을\s*보려면\s*클릭(?:하세요)?\.?$/,
 ];
 export const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 

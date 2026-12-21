@@ -19,7 +19,7 @@ export const LOCALE_FR = {
   tab_interface: '🎨 Apparence',
   tab_translation: '🌐 Langues & Moteurs',
   toggle_enabled_label: 'Activer les sous-titres interactifs',
-  toggle_enabled_hint: 'Désactivez pour restaurer les sous-titres natifs de YouTube sans désactiver le script.',
+  toggle_enabled_hint: 'Désactivez pour restaurer les sous-titres natifs de YouTube sans désactiver YT Word Catcher.',
   ui_lang_label: 'Langue de l\'interface',
   theme_label: 'Palette des sous-titres',
   theme_classic: 'Ambre classique', theme_youtube: 'Style YouTube',

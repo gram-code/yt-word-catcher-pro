@@ -17,6 +17,7 @@ export const LS_STORAGE_KEYS = {
 };
 
 export const MAX_LS_VALUE_LENGTH = 2_000_000;
+const MAX_LS_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 function hasWordEntries(map) {
   if (!isPlainObject(map)) return false;
@@ -47,6 +48,8 @@ export class UserscriptStorageAdapter {
       ? env.windowObj
       : (typeof window !== 'undefined' ? window : null);
     this._now = env.now || (() => Date.now());
+    this._onWriteError = null;
+    this._lastSyncWordsSig = null;
   }
 
   _gmGetWithMeta(key, fallback, { backupCorrupt = false } = {}) {
@@ -86,7 +89,12 @@ export class UserscriptStorageAdapter {
   }
 
   _gmSetJson(key, val) {
-    try { this._gmSet(key, JSON.stringify(val)); } catch {}
+    try {
+      this._gmSet(key, JSON.stringify(val));
+      return { ok: true, error: null };
+    } catch (err) {
+      return { ok: false, error: err };
+    }
   }
 
   _lsGet(key) {
@@ -102,16 +110,19 @@ export class UserscriptStorageAdapter {
 
   _lsSet(key, val) {
     try {
-      if (!this._ls) return;
+      if (!this._ls) return { ok: false, error: null };
       this._ls.setItem(key, JSON.stringify(val));
-    } catch {}
+      return { ok: true, error: null };
+    } catch (err) {
+      return { ok: false, error: err };
+    }
   }
 
   _readTrustedLsTs(raw) {
     const ts = readTimestamp(raw);
     if (!ts) return 0;
-    // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
-    return ts <= this._now() + 86_400_000 ? ts : 0;
+    // Reject tampered future timestamps (> 5m ahead of local clock) from host localStorage.
+    return ts <= this._now() + MAX_LS_CLOCK_SKEW_MS ? ts : 0;
   }
 
   readConfig() {
@@ -169,9 +180,12 @@ export class UserscriptStorageAdapter {
       );
       out._updatedAt = Math.max(this._now(), prevTs + 1);
     }
-    this._gmSetJson(STORAGE_KEYS.CONFIG, out);
+    const gmRes = this._gmSetJson(STORAGE_KEYS.CONFIG, out);
     // Never write deeplKey to localStorage because host page scripts can read it.
-    this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
+    const lsRes = this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
+    if (!gmRes.ok && !lsRes.ok && (gmRes.error || lsRes.error)) {
+      try { this._onWriteError?.(gmRes.error || lsRes.error); } catch {}
+    }
     return out;
   }
 
@@ -188,47 +202,72 @@ export class UserscriptStorageAdapter {
 
     if (gmMap === null) {
       if (lsMap) {
-        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         return { map: lsMap, corruptKey };
       }
-      const migrated = {};
+      let migrated = {};
       const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
       if (Array.isArray(legacy) && legacy.length && defaultPair) {
-        migrated[defaultPair] = legacy.filter(x => isValidWord(x));
+        migrated = sanitizeWordsMap(
+          { [defaultPair]: legacy.filter(x => isValidWord(x)) },
+          { parseSafeUrl: u => DOM.parseSafeVideoUrl(u), defaultDate: DOM.today() }
+        );
       }
-      this.writeWords(migrated);
+      this.writeWords(migrated, { notifyError: false });
       return { map: migrated, corruptKey };
     }
 
     if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
-      this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
       if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+      this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
       return { map: lsMap, corruptKey };
     }
 
     if (!lsMap && hasWordEntries(gmMap)) {
-      this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
       if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
+      this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
     }
 
     return { map: gmMap, corruptKey };
   }
 
-  writeWords(map) {
-    const prevTs = Math.max(
-      readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
-      this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
-    );
-    const ts = Math.max(this._now(), prevTs + 1);
-    this._gmSetJson(STORAGE_KEYS.WORDS, map);
+  writeWords(map, { notifyError = true } = {}) {
+    const prevGmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
+    const prevLsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
+    const ts = Math.max(this._now(), Math.max(prevGmTs, prevLsTs) + 1);
+
+    // Write timestamp BEFORE words payload so listeners woken by WORDS / LS_WORDS
+    // never observe a stale timestamp (torn read) and roll back GM storage.
     this._gmSetJson(STORAGE_KEYS.WORDS_TS, ts);
-    this._lsSet(LS_STORAGE_KEYS.WORDS, map);
+    const gmRes = this._gmSetJson(STORAGE_KEYS.WORDS, map);
+    if (!gmRes.ok) {
+      this._gmSetJson(STORAGE_KEYS.WORDS_TS, prevGmTs);
+    }
+
     this._lsSet(LS_STORAGE_KEYS.WORDS_TS, ts);
+    const lsRes = this._lsSet(LS_STORAGE_KEYS.WORDS, map);
+    if (!lsRes.ok && this._ls) {
+      this._lsSet(LS_STORAGE_KEYS.WORDS_TS, prevLsTs);
+    }
+
+    if (notifyError && !gmRes.ok && !lsRes.ok && (gmRes.error || lsRes.error)) {
+      try { this._onWriteError?.(gmRes.error || lsRes.error); } catch {}
+    }
   }
 
-  subscribe({ onExternalConfig, onExternalWords }) {
+  subscribe({ onExternalConfig, onExternalWords, onWriteError }) {
     const cleanups = [];
+    this._onWriteError = onWriteError || null;
+    this._lastSyncWordsSig = null;
+
+    const emitExternalWordsDedup = rawVal => {
+      if (!onExternalWords) return;
+      const sig = typeof rawVal === 'string' ? rawVal : null;
+      if (sig !== null && sig === this._lastSyncWordsSig) return;
+      this._lastSyncWordsSig = sig;
+      try { onExternalWords(); } catch {}
+    };
 
     if (onExternalConfig) {
       const cfgId = this._gmAddListener(STORAGE_KEYS.CONFIG, (_name, _oldVal, _newVal, remote) => {
@@ -240,8 +279,8 @@ export class UserscriptStorageAdapter {
     }
 
     if (onExternalWords) {
-      const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, _newVal, remote) => {
-        if (remote) { try { onExternalWords(); } catch {} }
+      const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, newVal, remote) => {
+        if (remote) emitExternalWordsDedup(newVal);
       });
       if (wordsId !== null && wordsId !== undefined) {
         cleanups.push(() => this._gmRemoveListener(wordsId));
@@ -253,13 +292,17 @@ export class UserscriptStorageAdapter {
         if (onExternalConfig && e.key === LS_STORAGE_KEYS.CONFIG) {
           try { onExternalConfig(); } catch {}
         } else if (onExternalWords && e.key === LS_STORAGE_KEYS.WORDS) {
-          try { onExternalWords(); } catch {}
+          emitExternalWordsDedup(e.newValue);
         }
       };
       this._win.addEventListener('storage', onStorage);
       cleanups.push(() => this._win.removeEventListener('storage', onStorage));
     }
 
-    return () => cleanups.forEach(fn => { try { fn(); } catch {} });
+    return () => {
+      this._onWriteError = null;
+      this._lastSyncWordsSig = null;
+      cleanups.forEach(fn => { try { fn(); } catch {} });
+    };
   }
 }

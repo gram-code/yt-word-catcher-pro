@@ -19,7 +19,7 @@ export const LOCALE_ES = {
   tab_interface: '🎨 Aspecto visual',
   tab_translation: '🌐 Idiomas y motores',
   toggle_enabled_label: 'Activar subtítulos interactivos',
-  toggle_enabled_hint: 'Desactívalo para restaurar los subtítulos nativos de YouTube sin desactivar el script.',
+  toggle_enabled_hint: 'Desactívalo para restaurar los subtítulos nativos de YouTube sin desactivar YT Word Catcher.',
   ui_lang_label: 'Idioma de la interfaz',
   theme_label: 'Paleta de subtítulos',
   theme_classic: 'Ámbar clásico', theme_youtube: 'YouTube original',

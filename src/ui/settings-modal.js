@@ -33,8 +33,16 @@ export class SettingsModal extends BaseModal {
     this._hasStoredSentinel = this.draftConfig.deeplKey === DEEPL_STORED_SENTINEL;
     this._deeplRawInput = this._hasStoredSentinel ? '' : (this.draftConfig.deeplKey || '');
     this._deeplErrorEl = null;
+    this._chkEnabled = null;
     this._saved = false;
     this.render();
+  }
+
+  syncExternalEnabled(enabled) {
+    this.draftConfig.enabled = Boolean(enabled);
+    if (this._chkEnabled) {
+      this._chkEnabled.checked = this.draftConfig.enabled;
+    }
   }
 
   render() {
@@ -53,21 +61,45 @@ export class SettingsModal extends BaseModal {
         const isActive = def.id === activeId;
         tabButtons[def.id].classList.toggle('active', isActive);
         tabButtons[def.id].setAttribute('aria-selected', isActive ? 'true' : 'false');
+        tabButtons[def.id].tabIndex = isActive ? 0 : -1;
         contents[def.id].classList.toggle('active', isActive);
       });
     };
     tabDefs.forEach((def, i) => {
+      const tabId = `ywc-settings-tab-${def.id}`;
+      const panelId = `ywc-settings-panel-${def.id}`;
       const btn = DOM.el('button', `ywc-settings-tab ${i === 0 ? 'active' : ''}`, def.label);
       btn.type = 'button';
+      btn.id = tabId;
+      btn.tabIndex = i === 0 ? 0 : -1;
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+      btn.setAttribute('aria-controls', panelId);
       const content = DOM.el('div', `ywc-settings-content ${i === 0 ? 'active' : ''}`);
+      content.id = panelId;
       content.setAttribute('role', 'tabpanel');
+      content.setAttribute('aria-labelledby', tabId);
       btn.onclick = () => activateSettingsTab(def.id);
+      btn.addEventListener('keydown', e => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        const nextIdx = e.key === 'Home' ? 0
+          : e.key === 'End' ? tabDefs.length - 1
+          : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
+        const nextId = tabDefs[nextIdx].id;
+        activateSettingsTab(nextId);
+        tabButtons[nextId].focus();
+      });
       tabs.appendChild(btn);
       tabButtons[def.id] = btn;
       contents[def.id] = content;
     });
+
+    const makeLabel = (text, forId = '') => {
+      const lbl = DOM.el('label', 'ywc-label', text);
+      if (forId) lbl.htmlFor = forId;
+      return lbl;
+    };
 
     const secUi = DOM.el('div', 'ywc-section');
 
@@ -75,6 +107,7 @@ export class SettingsModal extends BaseModal {
     const chkEnabled = DOM.el('input', 'ywc-toggle-input');
     chkEnabled.type = 'checkbox';
     chkEnabled.checked = Boolean(cfg.enabled);
+    this._chkEnabled = chkEnabled;
     chkEnabled.onchange = () => {
       cfg.enabled = chkEnabled.checked;
       this.opts.onPreviewEnabled?.(cfg.enabled);
@@ -87,8 +120,9 @@ export class SettingsModal extends BaseModal {
     toggleRow.append(chkEnabled, toggleText);
     secUi.appendChild(toggleRow);
 
-    secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('ui_lang_label')));
+    secUi.appendChild(makeLabel(I18n.t('ui_lang_label'), 'ywc-set-ui-lang'));
     const sLang = DOM.el('select', 'ywc-select ywc-narrow');
+    sLang.id = 'ywc-set-ui-lang';
     UI_LANGS.forEach(code => {
       const o = DOM.el('option', null, LANGUAGES[code].native);
       o.value = code;
@@ -98,8 +132,9 @@ export class SettingsModal extends BaseModal {
     sLang.onchange = () => { cfg.uiLang = sLang.value; };
     secUi.appendChild(sLang);
 
-    secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('theme_label')));
+    secUi.appendChild(makeLabel(I18n.t('theme_label'), 'ywc-set-theme'));
     const sTheme = DOM.el('select', 'ywc-select ywc-narrow');
+    sTheme.id = 'ywc-set-theme';
     Object.keys(THEMES).forEach(id => {
       const o = DOM.el('option', null, I18n.t(THEMES[id].nameKey));
       o.value = id;
@@ -114,10 +149,12 @@ export class SettingsModal extends BaseModal {
     };
     secUi.appendChild(sTheme);
 
-    secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('typography_label')));
+    secUi.appendChild(makeLabel(I18n.t('typography_label'), 'ywc-set-font'));
     const typoRow = DOM.el('div', 'ywc-typography-row');
 
     const sFont = DOM.el('select', 'ywc-select ywc-font-family');
+    sFont.id = 'ywc-set-font';
+    sFont.setAttribute('aria-label', I18n.t('typography_label'));
     FONT_PRESETS.forEach(f => {
       const o = DOM.el('option', null, I18n.t(f.nameKey));
       o.value = f.id;
@@ -127,6 +164,8 @@ export class SettingsModal extends BaseModal {
     sFont.onchange = () => { cfg.fontFamily = sFont.value; this.opts.onPreviewOverlay?.(cfg); };
 
     const sSize = DOM.el('select', 'ywc-select ywc-font-size');
+    sSize.id = 'ywc-set-size';
+    sSize.setAttribute('aria-label', I18n.t('typography_label'));
     const sizes = [14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 42, 48, 60];
     const nearest = sizes.reduce((a, b) => Math.abs(b - cfg.fontSize) < Math.abs(a - cfg.fontSize) ? b : a);
     sizes.forEach(v => {
@@ -140,9 +179,10 @@ export class SettingsModal extends BaseModal {
     typoRow.append(sFont, sSize);
     secUi.appendChild(typoRow);
 
-    secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('bg_opacity_label')));
+    secUi.appendChild(makeLabel(I18n.t('bg_opacity_label'), 'ywc-set-opacity'));
     const opacityRow = DOM.el('div', 'ywc-range-row');
     const rOpacity = DOM.el('input', 'ywc-range');
+    rOpacity.id = 'ywc-set-opacity';
     rOpacity.type = 'range'; rOpacity.min = '0'; rOpacity.max = '100'; rOpacity.step = '5';
     rOpacity.value = String(cfg.bgOpacity);
     const vOpacity = DOM.el('span', 'ywc-range-val', `${cfg.bgOpacity}%`);
@@ -154,9 +194,10 @@ export class SettingsModal extends BaseModal {
     opacityRow.append(rOpacity, vOpacity);
     secUi.appendChild(opacityRow);
 
-    secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('bottom_offset_label')));
+    secUi.appendChild(makeLabel(I18n.t('bottom_offset_label'), 'ywc-set-offset'));
     const offsetRow = DOM.el('div', 'ywc-range-row');
     const rOffset = DOM.el('input', 'ywc-range');
+    rOffset.id = 'ywc-set-offset';
     rOffset.type = 'range'; rOffset.min = '0'; rOffset.max = '400'; rOffset.step = '5';
     rOffset.value = String(cfg.bottomOffset);
     const vOffset = DOM.el('span', 'ywc-range-val', `${cfg.bottomOffset}px`);
@@ -174,8 +215,9 @@ export class SettingsModal extends BaseModal {
     const langGrid = DOM.el('div', 'ywc-lang-grid');
 
     const studyWrap = DOM.el('div');
-    studyWrap.appendChild(DOM.el('label', 'ywc-label', I18n.t('study_lang_label')));
+    studyWrap.appendChild(makeLabel(I18n.t('study_lang_label'), 'ywc-set-study'));
     const studySelect = DOM.el('select', 'ywc-select');
+    studySelect.id = 'ywc-set-study';
     TRANS_LANGS.forEach(code => {
       const o = DOM.el('option', null, LANGUAGES[code].native);
       o.value = code;
@@ -185,8 +227,9 @@ export class SettingsModal extends BaseModal {
     studyWrap.appendChild(studySelect);
 
     const nativeWrap = DOM.el('div');
-    nativeWrap.appendChild(DOM.el('label', 'ywc-label', I18n.t('native_lang_label')));
+    nativeWrap.appendChild(makeLabel(I18n.t('native_lang_label'), 'ywc-set-native'));
     const nativeSelect = DOM.el('select', 'ywc-select');
+    nativeSelect.id = 'ywc-set-native';
     TRANS_LANGS.forEach(code => {
       const o = DOM.el('option', null, LANGUAGES[code].native);
       o.value = code;
@@ -195,21 +238,24 @@ export class SettingsModal extends BaseModal {
     });
     nativeWrap.appendChild(nativeSelect);
 
-    const syncLanguages = changedSource => {
+    studySelect.onchange = () => {
+      const prevStudy = cfg.studyLang;
+      cfg.studyLang = studySelect.value;
       if (cfg.studyLang === cfg.nativeLang) {
-        const fallback = cfg.studyLang === 'en' ? 'es' : 'en';
-        if (changedSource === 'study') {
-          cfg.nativeLang = fallback;
-          nativeSelect.value = fallback;
-        } else {
-          cfg.studyLang = fallback;
-          studySelect.value = fallback;
-        }
+        const swapped = prevStudy !== cfg.studyLang ? prevStudy : (cfg.studyLang === 'en' ? 'es' : 'en');
+        cfg.nativeLang = swapped;
+        nativeSelect.value = swapped;
       }
     };
-
-    studySelect.onchange = () => { cfg.studyLang = studySelect.value; syncLanguages('study'); };
-    nativeSelect.onchange = () => { cfg.nativeLang = nativeSelect.value; syncLanguages('native'); };
+    nativeSelect.onchange = () => {
+      const prevNative = cfg.nativeLang;
+      cfg.nativeLang = nativeSelect.value;
+      if (cfg.studyLang === cfg.nativeLang) {
+        const swapped = prevNative !== cfg.nativeLang ? prevNative : (cfg.nativeLang === 'en' ? 'es' : 'en');
+        cfg.studyLang = swapped;
+        studySelect.value = swapped;
+      }
+    };
 
     langGrid.append(studyWrap, nativeWrap);
     secLangs.appendChild(langGrid);
@@ -241,7 +287,7 @@ export class SettingsModal extends BaseModal {
 
     const swapIn = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
 
-    secLangs.appendChild(DOM.el('label', 'ywc-label', I18n.t('sec_provider')));
+    secLangs.appendChild(DOM.el('div', 'ywc-label', I18n.t('sec_provider')));
     secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('prov_order_hint')));
     const providerListWrap = DOM.el('div');
     secLangs.appendChild(providerListWrap);
@@ -281,9 +327,11 @@ export class SettingsModal extends BaseModal {
           const deeplBox = DOM.el('div', 'ywc-deepl-box');
           const inputRow = DOM.el('div', 'ywc-deepl-input-row');
           const inpKey = DOM.el('input', 'ywc-input');
+          inpKey.id = 'ywc-set-deepl-key';
           inpKey.type = 'password';
           inpKey.autocomplete = 'off';
           inpKey.spellcheck = false;
+          inpKey.setAttribute('aria-label', 'DeepL API Key');
           inpKey.placeholder = this._hasStoredSentinel
             ? I18n.t('deepl_saved_placeholder')
             : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
@@ -352,7 +400,7 @@ export class SettingsModal extends BaseModal {
     };
     renderProviders();
 
-    secLangs.appendChild(DOM.el('label', 'ywc-label', I18n.t('tts_sec')));
+    secLangs.appendChild(DOM.el('div', 'ywc-label', I18n.t('tts_sec')));
     secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('tts_order_hint')));
     const ttsListWrap = DOM.el('div');
     secLangs.appendChild(ttsListWrap);

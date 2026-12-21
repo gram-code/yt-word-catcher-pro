@@ -151,4 +151,44 @@ describe('TtsService', () => {
       URL.revokeObjectURL = savedRevoke;
     }
   });
+
+  it('falls back to Google TTS on async OS SpeechSynthesisUtterance.onerror and aborts fallback on stop()', async () => {
+    let fallbackFetchStarted = false;
+    let fallbackFetchAborted = false;
+    const client = new HttpClient(() => {
+      fallbackFetchStarted = true;
+      return { abort() { fallbackFetchAborted = true; } };
+    });
+
+    const savedSpeech = globalThis.speechSynthesis;
+    const savedUtter = globalThis.SpeechSynthesisUtterance;
+    let lastUtterance = null;
+    globalThis.speechSynthesis = {
+      speaking: false,
+      pending: false,
+      cancel() {},
+      speak: u => { lastUtterance = u; },
+    };
+    globalThis.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; this.lang = ''; } };
+
+    try {
+      const tts = new TtsService(client);
+      await tts.speak('bonjour', 'fr', ['os', 'google']);
+      assert.ok(lastUtterance && typeof lastUtterance.onerror === 'function');
+      assert.equal(fallbackFetchStarted, false);
+
+      // Simulate async OS TTS failure before utterance started
+      lastUtterance.onerror({ error: 'synthesis-failed' });
+      assert.equal(fallbackFetchStarted, true);
+
+      // Calling stop() must abort the async fallback HTTP fetch
+      tts.stop();
+      assert.equal(fallbackFetchAborted, true);
+    } finally {
+      if (savedSpeech === undefined) delete globalThis.speechSynthesis;
+      else globalThis.speechSynthesis = savedSpeech;
+      if (savedUtter === undefined) delete globalThis.SpeechSynthesisUtterance;
+      else globalThis.SpeechSynthesisUtterance = savedUtter;
+    }
+  });
 });

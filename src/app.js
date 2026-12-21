@@ -140,6 +140,13 @@ export class YTWordCatcherApp {
       }
     }
 
+    if (studyChanged || nativeChanged) {
+      this.transManager.resetAllCooldowns?.();
+    } else {
+      // Clear DeepL cooldown on external/saved config changes (e.g. key updated via Options page).
+      this.transManager.resetProviderCooldown?.('deepl');
+    }
+
     this.applyTheme(cfg.theme);
     this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
     this.youtube.setStudyLang(cfg.studyLang);
@@ -216,7 +223,12 @@ export class YTWordCatcherApp {
 
   setEnabled(enabled) {
     const saved = this.store.setEnabled(enabled);
-    this._applyConfig(saved);
+    if (this.activeModal instanceof SettingsModal) {
+      this.activeModal.syncExternalEnabled?.(saved.enabled);
+      this.applyEnabledVisuals(saved.enabled);
+    } else {
+      this._applyConfig(saved);
+    }
     showToast(
       I18n.t(saved.enabled ? 'toast_enabled' : 'toast_disabled'),
       3500,
@@ -288,6 +300,7 @@ export class YTWordCatcherApp {
         this.tts.speak(word, studyLang, cfg.ttsOrder);
       },
       onImportBackup: raw => this.store.importWordsBackup(raw),
+      onFlushWrite: () => this.store.flush(),
       onDeleteWord: (word, pair) => this.store.deleteWord(word, pair),
       onClearPair: pair => {
         this.store.clearWords(pair);
@@ -429,6 +442,7 @@ export class YTWordCatcherApp {
     if (this._unsubWriteErr) { this._unsubWriteErr(); this._unsubWriteErr = null; }
     this.youtube.destroy();
     this.store.destroy();
+    this.popup.close();
     this.tts.clearCache();
     if (this.overlay.container.isConnected) this.overlay.container.remove();
     if (this.popup.node.isConnected) this.popup.node.remove();

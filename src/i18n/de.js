@@ -19,7 +19,7 @@ export const LOCALE_DE = {
   tab_interface: '🎨 Erscheinungsbild',
   tab_translation: '🌐 Sprachen & Dienste',
   toggle_enabled_label: 'Interaktive Untertitel aktivieren',
-  toggle_enabled_hint: 'Deaktivieren, um die nativen YouTube-Untertitel wiederherzustellen, ohne das Skript abzuschalten.',
+  toggle_enabled_hint: 'Deaktivieren, um die nativen YouTube-Untertitel wiederherzustellen, ohne YT Word Catcher abzuschalten.',
   ui_lang_label: 'Benutzeroberfläche',
   theme_label: 'Untertitel-Farbschema',
   theme_classic: 'Klassisches Bernstein', theme_youtube: 'YouTube Original',

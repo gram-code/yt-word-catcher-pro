@@ -23,5 +23,11 @@ jobs:
       - name: Build and run checks
         run: npm run check
 
+      - name: Verify committed userscript bundle is up to date
+        run: git diff --exit-code yt-word-catcher-pro.user.js
+
       - name: Verify extension ZIP packaging
-        run: npm run pack:extensions
+        run: |
+          npm run pack:extensions
+          unzip -t dist/packages/yt-word-catcher-pro-chrome-v*.zip
+          unzip -t dist/packages/yt-word-catcher-pro-firefox-v*.zip

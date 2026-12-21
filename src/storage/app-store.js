@@ -264,6 +264,13 @@ export class AppStore {
     this._writeErrorListeners.forEach(fn => { try { fn(err); } catch {} });
   }
 
+  async flush() {
+    if (typeof this.adapter.flush === 'function') {
+      return await this.adapter.flush();
+    }
+    return true;
+  }
+
   destroy() {
     if (this._unsubscribeExternal) {
       this._unsubscribeExternal();

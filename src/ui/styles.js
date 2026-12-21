@@ -4,24 +4,28 @@ export class StyleInjector {
   static _themeBlock(sel) {
     return `
 ${sel('classic')} {
+  color-scheme: dark;
   --ywc-bg: rgba(24,24,27,.96); --ywc-panel:#27272a; --ywc-panel-h:#3f3f46; --ywc-fg:#f4f4f5; --ywc-mut:#a1a1aa;
   --ywc-acc:#ffd600; --ywc-acc-fg:#000; --ywc-brd:#3f3f46; --ywc-hov-bg:rgba(255,214,0,.25);
-  --ywc-sel-bg:rgba(255,214,0,.35); --ywc-err:#f87171; --ywc-ok:#4ade80; --ywc-sub-shadow: rgba(0,0,0,.5);
+  --ywc-sel-bg:rgba(255,214,0,.35); --ywc-err:#f87171; --ywc-err-fg:#000; --ywc-ok:#4ade80; --ywc-sub-shadow: rgba(0,0,0,.5);
 }
 ${sel('youtube')} {
+  color-scheme: dark;
   --ywc-bg: rgba(15,15,15,.95); --ywc-panel:#212121; --ywc-panel-h:#3d3d3d; --ywc-fg:#f1f1f1; --ywc-mut:#aaa;
   --ywc-acc:#fff; --ywc-acc-fg:#0f0f0f; --ywc-brd:#303030; --ywc-hov-bg:rgba(255,255,255,.15);
-  --ywc-sel-bg:rgba(255,255,255,.24); --ywc-err:#ff8f8f; --ywc-ok:#7fd67f; --ywc-sub-shadow: rgba(0,0,0,.6);
+  --ywc-sel-bg:rgba(255,255,255,.24); --ywc-err:#ff8f8f; --ywc-err-fg:#000; --ywc-ok:#7fd67f; --ywc-sub-shadow: rgba(0,0,0,.6);
 }
 ${sel('light')} {
+  color-scheme: light;
   --ywc-bg: rgba(255,255,255,.97); --ywc-panel:#f2f2f2; --ywc-panel-h:#e5e5e5; --ywc-fg:#0f0f0f; --ywc-mut:#606060;
   --ywc-acc:#065fd4; --ywc-acc-fg:#fff; --ywc-brd:#e0e0e0; --ywc-hov-bg:rgba(6,95,212,.12);
-  --ywc-sel-bg:rgba(6,95,212,.18); --ywc-err:#c62828; --ywc-ok:#2e7d32; --ywc-sub-shadow: rgba(0,0,0,.25);
+  --ywc-sel-bg:rgba(6,95,212,.18); --ywc-err:#c62828; --ywc-err-fg:#fff; --ywc-ok:#2e7d32; --ywc-sub-shadow: rgba(0,0,0,.25);
 }
 ${sel('midnight')} {
+  color-scheme: dark;
   --ywc-bg: rgba(0,0,0,.92); --ywc-panel:#101010; --ywc-panel-h:#1f1f1f; --ywc-fg:#eaeaea; --ywc-mut:#8a8a8a;
   --ywc-acc:#00e5a0; --ywc-acc-fg:#000; --ywc-brd:#242424; --ywc-hov-bg:rgba(0,229,160,.2);
-  --ywc-sel-bg:rgba(0,229,160,.28); --ywc-err:#ff7070; --ywc-ok:#5df5a2; --ywc-sub-shadow: rgba(0,0,0,.7);
+  --ywc-sel-bg:rgba(0,229,160,.28); --ywc-err:#ff7070; --ywc-err-fg:#000; --ywc-ok:#5df5a2; --ywc-sub-shadow: rgba(0,0,0,.7);
 }`;
   }
 
@@ -30,7 +34,7 @@ ${sel('midnight')} {
 ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
 .ywc-on .ytp-caption-window-container { opacity: 0 !important; pointer-events: none !important; }
 .ywc-sub-container {
-  position: absolute; left: 50%; transform: translateX(-50%); max-width: 90%; z-index: 2147483000;
+  position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; z-index: 2147483000;
   display: none; text-align: center; user-select: text; -webkit-user-select: text; pointer-events: auto; cursor: text;
 }
 .ywc-sub-box {
@@ -54,8 +58,11 @@ ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
 .ywc-pop .ywc-head { display: flex; align-items: center; gap: 6px; }
 .ywc-pop .ywc-src { flex: 1; font-weight: 600; color: var(--ywc-acc); font-size: 16px; word-break: break-word; }
 .ywc-pop .ywc-read { font-size: 13px; color: var(--ywc-mut); margin: -2px 0 6px; }
-.ywc-pop .ywc-tr { font-size: 18px; font-weight: 500; margin: 8px 0 6px; color: var(--ywc-fg); cursor: pointer; transition: color .15s ease; }
+.ywc-pop .ywc-tr { font-size: 18px; font-weight: 500; margin: 8px 0 6px; color: var(--ywc-fg); cursor: pointer; transition: color .15s ease; border-radius: 4px; }
 .ywc-pop .ywc-tr:hover { color: var(--ywc-acc); }
+.ywc-pop .ywc-tr.ywc-tr-static { cursor: default; }
+.ywc-pop .ywc-tr.ywc-tr-static:hover { color: var(--ywc-fg); }
+.ywc-pop .ywc-tr:focus-visible, .ywc-pop .ywc-btn:focus-visible { outline: 2px solid var(--ywc-acc); outline-offset: 2px; }
 .ywc-pop .ywc-btn {
   background: var(--ywc-panel); color: var(--ywc-fg); border: 1px solid var(--ywc-brd); border-radius: 6px; min-width: 32px;
   height: 32px; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center;
@@ -86,7 +93,7 @@ ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
 *, *::before, *::after { box-sizing: border-box; }
 ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 .ywc-overlay {
-  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  position: fixed; inset: 0;
   z-index: 2147483640; background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(5px);
   display: flex; align-items: center; justify-content: center; overscroll-behavior: contain;
 }
@@ -107,7 +114,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 .ywc-btn:hover { background: var(--ywc-panel-h); }
 .ywc-btn:disabled { opacity: .45; cursor: default; }
 .ywc-btn.ywc-act { background: var(--ywc-acc); color: var(--ywc-acc-fg); border-color: var(--ywc-acc); font-weight: 700; }
-.ywc-btn.ywc-btn-danger { background: var(--ywc-err); color: #000; border-color: var(--ywc-err); font-weight: 700; }
+.ywc-btn.ywc-btn-danger { background: var(--ywc-err); color: var(--ywc-err-fg); border-color: var(--ywc-err); font-weight: 700; }
 .ywc-btn.ywc-btn-danger-ghost { color: var(--ywc-err); }
 .ywc-btn.ywc-btn-danger-ghost:hover { border-color: var(--ywc-err); }
 .ywc-btn-hdr-settings {
@@ -134,7 +141,11 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 .ywc-section > .ywc-label:first-child { margin-top: 0; }
 .ywc-desc { font-size: 12px; color: var(--ywc-mut); margin-bottom: 8px; }
 .ywc-input, .ywc-select { width: 100%; background: var(--ywc-panel); color: var(--ywc-fg); border: 1px solid var(--ywc-brd); border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit; }
-.ywc-input:focus, .ywc-select:focus { outline: none; border-color: var(--ywc-acc); }
+.ywc-input:focus, .ywc-select:focus { border-color: var(--ywc-acc); }
+.ywc-input:focus:not(:focus-visible), .ywc-select:focus:not(:focus-visible) { outline: none; }
+.ywc-btn:focus-visible, .ywc-mini:focus-visible, .ywc-tab:focus-visible, .ywc-settings-tab:focus-visible, .ywc-pair-pill:focus-visible, .ywc-card-box:focus-visible, .ywc-link:focus-visible, .ywc-input:focus-visible, .ywc-select:focus-visible, .ywc-range:focus-visible, .ywc-toggle-input:focus-visible {
+  outline: 2px solid var(--ywc-acc); outline-offset: 2px;
+}
 .ywc-narrow { max-width: 280px; }
 .ywc-typography-row { display: flex; gap: 8px; align-items: center; width: 100%; }
 .ywc-typography-row .ywc-font-family { flex: 1 1 auto; min-width: 0; }
@@ -246,7 +257,7 @@ ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
 .ywc-toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  max-width: min(90vw, 600px); background: #7c2d12; color: #fff;
+  width: max-content; max-width: min(90vw, 600px); background: #7c2d12; color: #fff;
   padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.4;
   z-index: 2147483647; box-shadow: 0 4px 20px rgba(0,0,0,.5);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

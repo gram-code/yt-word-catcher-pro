@@ -7,6 +7,7 @@ import { UserscriptStorageAdapter } from '../src/storage/storage-adapter.js';
 import { BaseModal } from '../src/ui/base-modal.js';
 import { YouTubePlayerBar } from '../src/ui/player-bar.js';
 import { SettingsModal } from '../src/ui/settings-modal.js';
+import { StyleInjector } from '../src/ui/styles.js';
 import { SubtitleSelectionController } from '../src/ui/subtitle-selection.js';
 import { dismissToast, showToast } from '../src/ui/toast.js';
 import { TranslationPopup } from '../src/ui/translation-popup.js';
@@ -251,6 +252,11 @@ describe('UI modals & SubtitleSelectionController', () => {
 
       assert.equal(modal.pairPills.has('en-ru'), true);
       assert.equal(modal.pairPills.has('ja-ru'), false);
+      assert.equal(modal.pairPills.get('en-ru').getAttribute('aria-pressed'), 'true');
+      // Export tab textarea is built lazily on first tab visit
+      assert.equal(modal.exportTa.value, undefined);
+      const exportTabBtn = modal.modal.querySelectorAll('.ywc-tab')[2];
+      exportTabBtn.onclick();
       assert.ok(modal.exportTa.value.includes('This <b>is</b> an island'));
 
       wordsMap = {
@@ -714,11 +720,26 @@ describe('UI modals & SubtitleSelectionController', () => {
       dom.dispatchWindow('mouseup', { button: 0, clientX: 200, clientY: 200, detail: 1, target: outside });
       assert.equal(frozen, false);
 
-      // Touch start freezes immediately; touchcancel unfreezes cleanly
+      // Touch start freezes immediately; touchcancel & touchend outside box unfreeze cleanly
       container.dispatchEvent('touchstart', {});
       assert.equal(frozen, true);
       container.dispatchEvent('touchcancel', {});
       assert.equal(frozen, false);
+
+      globalThis.document.elementFromPoint = () => outside;
+      container.dispatchEvent('touchstart', {});
+      assert.equal(frozen, true);
+      container.dispatchEvent('touchend', { changedTouches: [{ clientX: 500, clientY: 500 }] });
+      assert.equal(frozen, false);
+
+      // dragstart prevents native drag-and-drop and clears _downCoords so later mouseup outside does not unfreeze
+      let dragPrevented = false;
+      container.dispatchEvent('mousedown', { button: 0, clientX: 10, clientY: 10 });
+      assert.equal(frozen, true);
+      container.dispatchEvent('dragstart', { preventDefault() { dragPrevented = true; } });
+      assert.equal(dragPrevented, true);
+      dom.dispatchWindow('mouseup', { button: 0, clientX: 200, clientY: 200, detail: 1, target: outside });
+      assert.equal(frozen, true); // ignored because _downCoords was cleared on dragstart!
       ctrl.destroy();
 
       // 2) SettingsModal: DeepL sentinel preserved across reorder + invalid key blocks save without wiping + handoff reverts preview
@@ -834,7 +855,7 @@ describe('UI modals & SubtitleSelectionController', () => {
       assert.equal(bigVm.modal.querySelectorAll('.ywc-list-more').length, 0);
       bigVm.close({ handoff: false, resumeVideo: false });
 
-      // 4) Language pair change while popup is open closes popup so words are never saved to the wrong pair
+      // 4) Language pair change while popup is open closes popup and resets provider cooldowns
       let externalCb = null;
       let storedCfg = { ...DEFAULT_CONFIG, studyLang: 'en', nativeLang: 'ru' };
       const customAdapter = {
@@ -844,6 +865,8 @@ describe('UI modals & SubtitleSelectionController', () => {
         writeWords: () => {},
         subscribe: ({ onExternalConfig }) => { externalCb = onExternalConfig; return () => {}; },
       };
+      let deeplResets = 0;
+      let allResets = 0;
       const store = new AppStore(customAdapter, { browserLang: 'en-US' });
       const app = new YTWordCatcherApp(null, {
         store,
@@ -851,20 +874,36 @@ describe('UI modals & SubtitleSelectionController', () => {
         transManager: {
           resolveOrder: cfg => cfg.providerOrder,
           getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+          resetProviderCooldown: id => { if (id === 'deepl') deeplResets++; },
+          resetAllCooldowns: () => { allResets++; },
           translate: async () => ({ main: 'привет', dict: [], translitSrc: '', alts: [], providerName: 'Test' }),
         },
         ttsService: { stop() {}, clearCache() {}, speak() {} },
       });
       await app.lookup('hello');
       assert.equal(app.popup.isOpen(), true);
+      // External theme/key update resets DeepL cooldown
+      storedCfg = { ...storedCfg, theme: 'midnight' };
+      externalCb();
+      assert.equal(deeplResets, 1);
+      // External language change closes popup and resets all provider cooldowns
       storedCfg = { ...storedCfg, studyLang: 'de', nativeLang: 'ru' };
       externalCb();
       assert.equal(app.popup.isOpen(), false);
+      assert.equal(allResets, 1);
       app.destroy();
 
-      // 5) TranslationPopup handles undefined error message & async clipboard race; showToast replaces previous toast; PlayerBar button type
+      // 5) TranslationPopup ARIA/copyable states, error safety, async clipboard race, CSS invariants, and SettingsModal label/swap UX
       const pop = new TranslationPopup({ onSpeak() {}, onToggleSave() {}, onClose() {}, isSaved: () => false }, 'youtube');
+      assert.equal(pop.node.getAttribute('role'), 'region');
+      assert.equal(pop.btnSave.getAttribute('aria-pressed'), 'false');
+      pop.showLoading('word');
+      assert.equal(pop.trEl.tabIndex, -1);
+      assert.equal(pop.trEl.classList.contains('ywc-tr-static'), true);
       assert.doesNotThrow(() => pop.showError('word', undefined));
+      assert.equal(pop.trEl.tabIndex, -1);
+      pop.updateSaveButton(true);
+      assert.equal(pop.btnSave.getAttribute('aria-pressed'), 'true');
       const savedNav = globalThis.navigator;
       let resolveCopy;
       Object.defineProperty(globalThis, 'navigator', {
@@ -873,6 +912,8 @@ describe('UI modals & SubtitleSelectionController', () => {
       });
       try {
         pop.showResult('word', { main: 'old', providerName: 'Test', dict: [], alts: [] });
+        assert.equal(pop.trEl.tabIndex, 0);
+        assert.equal(pop.trEl.getAttribute('role'), 'button');
         const copyPromise = pop.trEl.onclick();
         pop.showLoading('next');
         resolveCopy();
@@ -882,6 +923,57 @@ describe('UI modals & SubtitleSelectionController', () => {
       } finally {
         Object.defineProperty(globalThis, 'navigator', { configurable: true, value: savedNav });
       }
+
+      // SettingsModal swaps conflicting languages and associates labels with form controls
+      const smSwap = new SettingsModal({
+        config: { ...DEFAULT_CONFIG, studyLang: 'de', nativeLang: 'ru' },
+        resolveProviderOrder: cfg => cfg.providerOrder,
+        getProvider: id => ({ id, name: id, badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint' }),
+        onOpen: () => {},
+        onClose: () => {},
+        onSave: () => {},
+      });
+      const selects = smSwap.modal.querySelectorAll('.ywc-select');
+      const studySel = selects.find(s => s.id === 'ywc-set-study');
+      const nativeSel = selects.find(s => s.id === 'ywc-set-native');
+      assert.ok(studySel && nativeSel);
+      studySel.value = 'ru';
+      studySel.onchange();
+      assert.equal(smSwap.draftConfig.studyLang, 'ru');
+      assert.equal(smSwap.draftConfig.nativeLang, 'de');
+      const labels = smSwap.modal.querySelectorAll('.ywc-label').filter(el => el.tagName === 'LABEL');
+      assert.ok(labels.length >= 6 && labels.every(l => Boolean(l.htmlFor)));
+      smSwap.close({ handoff: false, resumeVideo: false });
+
+      // CSS invariants: width: max-content on subtitles/toast, light theme danger contrast, color-scheme, focus-visible
+      const lightCss = StyleInjector.getLightDomCss();
+      const modalCss = StyleInjector.getModalCss();
+      const toastCss = StyleInjector.getToastCss();
+      assert.ok(lightCss.includes('width: max-content;'));
+      assert.ok(toastCss.includes('width: max-content;'));
+      assert.ok(modalCss.includes('--ywc-err-fg:#fff'));
+      assert.ok(modalCss.includes('color: var(--ywc-err-fg)'));
+      assert.ok(modalCss.includes('color-scheme: dark'));
+      assert.ok(modalCss.includes(':focus-visible'));
+
+      // VocabularyModal import shows error instead of green success when storage flush fails
+      const failVm = new VocabularyModal({
+        theme: 'youtube',
+        initialPair: 'en-ru',
+        getWordsMap: () => ({ 'en-ru': [] }),
+        onOpen: () => {},
+        onClose: () => {},
+        onImportBackup: () => ({ added: 3, skipped: 0, pairs: 1, valid: true }),
+        onFlushWrite: async () => false,
+        onDeleteWord: () => [],
+        onClearPair: () => {},
+      });
+      const fileInput = failVm.modal.querySelectorAll('.ywc-tab-content')[2].children.find(c => c.tagName === 'INPUT');
+      fileInput.files = [{ size: 50, text: async () => '{"words":{"en-ru":[{"w":"a","tr":"б"}]}}' }];
+      await fileInput.onchange();
+      const importStatusEl = failVm.modal.querySelectorAll('.ywc-import-status')[0];
+      assert.equal(importStatusEl.classList.contains('ywc-import-err'), true);
+      failVm.close({ handoff: false, resumeVideo: false });
 
       const bar = new YouTubePlayerBar({ onOpenVocab() {} });
       assert.equal(bar.btnVocab.type, 'button');

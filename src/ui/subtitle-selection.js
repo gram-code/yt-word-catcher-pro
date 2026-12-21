@@ -23,6 +23,19 @@ export class SubtitleSelectionController {
     this.ac = new AbortController();
     const { signal } = this.ac;
 
+    this.overlay.container.addEventListener('dragstart', e => {
+      e.preventDefault?.();
+      this._downCoords = null;
+    }, { signal });
+
+    window.addEventListener('dragend', () => {
+      this._downCoords = null;
+    }, { signal });
+
+    window.addEventListener('blur', () => {
+      this._downCoords = null;
+    }, { signal });
+
     this.overlay.container.addEventListener('mousedown', e => {
       if (e.button !== undefined && e.button !== 0) return;
       this._downCoords = { x: e.clientX, y: e.clientY };
@@ -36,6 +49,17 @@ export class SubtitleSelectionController {
       this.onFreeze(true);
     }, { passive: true, signal });
 
+    this.overlay.container.addEventListener('touchend', e => {
+      if (!this.isFrozen() || this.isModalOpen()) return;
+      const touch = e?.changedTouches && e.changedTouches[0];
+      if (!touch || typeof document.elementFromPoint !== 'function') return;
+      const endEl = document.elementFromPoint(touch.clientX, touch.clientY);
+      if (endEl && !this.overlay.box.contains(endEl)) {
+        this.overlay.clearHighlight();
+        this.onUnfreeze(true);
+      }
+    }, { passive: true, signal });
+
     this.overlay.container.addEventListener('touchcancel', () => {
       if (this.isFrozen() && !this.isModalOpen()) {
         this.overlay.clearHighlight();
@@ -43,18 +67,21 @@ export class SubtitleSelectionController {
       }
     }, { passive: true, signal });
 
-    document.addEventListener('selectionchange', () => {
+    const scheduleHighlightSync = () => {
       if (!this.isFrozen() || this._hlRaf) return;
       this._hlRaf = requestAnimationFrame(() => {
         this._hlRaf = 0;
         this.overlay.highlightSelection(window.getSelection());
       });
-    }, { signal });
+    };
+
+    document.addEventListener('selectionchange', scheduleHighlightSync, { signal });
+    window.addEventListener('resize', scheduleHighlightSync, { signal });
+    document.addEventListener('fullscreenchange', scheduleHighlightSync, { signal });
 
     window.addEventListener('mouseup', e => {
       if (!this._downCoords) return;
       if (e.button !== undefined && e.button !== 0) return;
-      const dist = Math.hypot(e.clientX - this._downCoords.x, e.clientY - this._downCoords.y);
       this._downCoords = null;
       const sel = window.getSelection();
       const snapped = DOM.snapSelectionToTokens(this.overlay.box, sel);
@@ -75,7 +102,7 @@ export class SubtitleSelectionController {
       this.overlay.highlightSelection(sel);
       const selText = sel ? sel.toString().trim() : '';
       // Trigger lookup for drags, double-clicks, AND jittery 1-5px clicks that snapped onto a valid word token.
-      if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2 || !sel.isCollapsed)) {
+      if (selText.length > 0 && DOM.hasWordChar(selText)) {
         if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
           this._lastSelTime = Date.now();
           this.onLookup(selText);

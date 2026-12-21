@@ -57,10 +57,15 @@ function callApi(api, target, method, args) {
         maybePromise.then(finishOk, finishErr);
       }
     } catch (err) {
-      try {
-        Promise.resolve(fn.apply(target, args)).then(finishOk, finishErr);
-      } catch (err2) {
-        finishErr(err2 || err);
+      // Only fall back to Promise invocation when a Promise-only mock/API rejects the extra callback arg.
+      if (err instanceof TypeError) {
+        try {
+          Promise.resolve(fn.apply(target, args)).then(finishOk, finishErr);
+        } catch (err2) {
+          finishErr(err2 || err);
+        }
+      } else {
+        finishErr(err);
       }
     }
   });

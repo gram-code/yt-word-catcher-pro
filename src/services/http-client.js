@@ -46,22 +46,26 @@ export class HttpClient {
         signal.addEventListener('abort', onAbort, { once: true });
       }
 
-      handle = this._transport({
-        timeout: 5000,
-        ...options,
-        // Never forward browser cookies to external translation/TTS endpoints.
-        anonymous: true,
-        onload: res => {
-          if (res.status >= 200 && res.status < 300) {
-            finish(resolve, res);
-          } else {
-            finish(reject, new HttpError('http', `HTTP ${res.status}`, res.status));
-          }
-        },
-        onerror: () => finish(reject, new HttpError('network', 'Network error')),
-        ontimeout: () => finish(reject, new HttpError('timeout', 'Request timed out')),
-        onabort: () => finish(reject, new HttpError('aborted', 'Request aborted')),
-      });
+      try {
+        handle = this._transport({
+          timeout: 5000,
+          ...options,
+          // Never forward browser cookies to external translation/TTS endpoints.
+          anonymous: true,
+          onload: res => {
+            if (res.status >= 200 && res.status < 300) {
+              finish(resolve, res);
+            } else {
+              finish(reject, new HttpError('http', `HTTP ${res.status}`, res.status));
+            }
+          },
+          onerror: () => finish(reject, new HttpError('network', 'Network error')),
+          ontimeout: () => finish(reject, new HttpError('timeout', 'Request timed out')),
+          onabort: () => finish(reject, new HttpError('aborted', 'Request aborted')),
+        });
+      } catch (err) {
+        finish(reject, new HttpError('network', err?.message || 'Network error'));
+      }
     });
   }
 }

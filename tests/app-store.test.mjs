@@ -340,4 +340,82 @@ describe('AppStore & UserscriptStorageAdapter', () => {
     assert.equal(mock.getGmReadCount(), 3);
     store.destroy();
   });
+
+  it('prevents WORDS/WORDS_TS torn-read clobber, enforces 5m clock skew, sanitizes legacy v5 words, and emits write errors', () => {
+    // 1) Torn-read check: writing WORDS_TS before WORDS ensures remote listener never overwrites new words with stale LS
+    const gm = {
+      [STORAGE_KEYS.WORDS]: JSON.stringify({ 'en-ru': [{ w: 'old', tr: 'старое', read: '', ctx: '', url: '', d: '2026-12-21' }] }),
+      [STORAGE_KEYS.WORDS_TS]: JSON.stringify(1000),
+    };
+    const ls = {
+      [LS_STORAGE_KEYS.WORDS]: JSON.stringify({ 'en-ru': [{ w: 'old', tr: 'старое', read: '', ctx: '', url: '', d: '2026-12-21' }] }),
+      [LS_STORAGE_KEYS.WORDS_TS]: JSON.stringify(1500),
+    };
+    const gmListeners = [];
+    const makeEnv = () => ({
+      gmGet: (k, d) => (Object.hasOwn(gm, k) ? gm[k] : d),
+      gmSet: (k, v) => {
+        gm[k] = v;
+        for (const l of gmListeners) if (l.k === k) l.cb(k, null, v, true);
+      },
+      gmAddListener: (k, cb) => { gmListeners.push({ k, cb }); return gmListeners.length; },
+      gmRemoveListener: () => {},
+      localStorage: { getItem: k => (Object.hasOwn(ls, k) ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } },
+      windowObj: null,
+      now: () => 2000,
+    });
+    const tabA = new UserscriptStorageAdapter(makeEnv());
+    const tabB = new UserscriptStorageAdapter(makeEnv());
+    const unsub = tabB.subscribe({ onExternalWords: () => tabB.readWords('en-ru') });
+    tabA.writeWords({
+      'en-ru': [
+        { w: 'old', tr: 'старое', read: '', ctx: '', url: '', d: '2026-12-21' },
+        { w: 'brand-new', tr: 'новое', read: '', ctx: '', url: '', d: '2026-12-21' },
+      ],
+    });
+    assert.deepEqual(JSON.parse(gm[STORAGE_KEYS.WORDS])['en-ru'].map(x => x.w), ['old', 'brand-new']);
+    unsub();
+
+    // 2) Rejects +1h future localStorage timestamp (beyond 5-minute skew allowance)
+    const now = 1_700_000_000_000;
+    const skewMock = createMockEnv({
+      gm: { [STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'ja', nativeLang: 'ru', _updatedAt: now - 1000 }) },
+      ls: { [LS_STORAGE_KEYS.CONFIG]: JSON.stringify({ ...DEFAULT_CONFIG, studyLang: 'tr', nativeLang: 'en', _updatedAt: now + 3_600_000 }) },
+      nowStart: now,
+    });
+    const skewStore = new AppStore(new UserscriptStorageAdapter(skewMock.env), { browserLang: 'ru-RU' });
+    assert.equal(skewStore.getConfig().studyLang, 'ja');
+    skewStore.destroy();
+
+    // 3) Legacy v5 words migration strips unsafe URLs and normalizes entries
+    const legMock = createMockEnv({
+      gm: {
+        [STORAGE_KEYS.LEGACY_WORDS]: JSON.stringify([
+          { w: 'cafe\u0301', tr: 'coffee', read: '', ctx: '', url: 'javascript:alert(1)' },
+        ]),
+      },
+    });
+    const legStore = new AppStore(new UserscriptStorageAdapter(legMock.env), { browserLang: 'ru-RU' });
+    const migrated = legStore.getWords('en-ru');
+    assert.equal(migrated.length, 1);
+    assert.equal(migrated[0].w, 'café');
+    assert.equal(migrated[0].url, '');
+    legStore.destroy();
+
+    // 4) Emits write errors when both GM and localStorage writes throw
+    let writeErrs = 0;
+    const errStore = new AppStore(new UserscriptStorageAdapter({
+      gmGet: (_k, d) => d,
+      gmSet: () => { throw new Error('GM quota'); },
+      gmAddListener: () => null,
+      gmRemoveListener: () => {},
+      localStorage: { getItem: () => null, setItem: () => { throw new Error('LS quota'); } },
+      windowObj: null,
+    }), { browserLang: 'en-US' });
+    errStore.subscribeWriteError(() => { writeErrs++; });
+    errStore.saveConfig({ ...errStore.getConfig(), theme: 'light' });
+    errStore.toggleWord('test', 'тест', '', '', '', 'es-en');
+    assert.equal(writeErrs, 2);
+    errStore.destroy();
+  });
 });

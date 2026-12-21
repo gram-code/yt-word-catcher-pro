@@ -88,6 +88,8 @@ describe('DOM & I18n', () => {
     assert.equal(DOM.cleanCaptionLine('>> >> Hello >>', 'en'), 'Hello');
     assert.equal(DOM.cleanCaptionLine('a > b', 'en'), 'a > b');
     assert.equal(DOM.cleanCaptionLine('>> 今日 は 良い 天気', 'ja'), '今日は良い天気');
+    assert.equal(DOM.cleanCaptionLine('コーヒー は おいしい', 'ja'), 'コーヒーはおいしい');
+    assert.equal(DOM.cleanCaptionLine('「猫」 が 好き', 'ja'), '「猫」が好き');
 
     assert.equal(DOM.normalizeQuery('>> Hello >> world >>>', 'en'), 'Hello world');
     assert.equal(DOM.normalizeQuery('>>', 'en'), '');

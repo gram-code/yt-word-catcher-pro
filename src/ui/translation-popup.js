@@ -24,20 +24,22 @@ export class TranslationPopup {
   }
 
   initUI() {
+    this.node.setAttribute('role', 'region');
     const head = DOM.el('div', 'ywc-head');
     this.srcEl = DOM.el('div', 'ywc-src');
     this.btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
     this.btnSpeak.type = 'button';
     this.btnSave = DOM.el('button', 'ywc-btn', '⭐');
     this.btnSave.type = 'button';
+    this.btnSave.setAttribute('aria-pressed', 'false');
     this.btnClose = DOM.el('button', 'ywc-btn', '❌');
     this.btnClose.type = 'button';
     head.append(this.srcEl, this.btnSpeak, this.btnSave, this.btnClose);
 
     this.readEl = DOM.el('div', 'ywc-read');
-    this.trEl = DOM.el('div', 'ywc-tr');
-    this.trEl.tabIndex = 0;
-    this.trEl.setAttribute('role', 'button');
+    this.trEl = DOM.el('div', 'ywc-tr ywc-tr-static');
+    this.trEl.tabIndex = -1;
+    this.trEl.setAttribute('aria-live', 'polite');
     this.altEl = DOM.el('div', 'ywc-dict-row');
     this.dictEl = DOM.el('div', 'ywc-dict');
     const foot = DOM.el('div', 'ywc-foot');
@@ -112,13 +114,27 @@ export class TranslationPopup {
   }
 
   updateLocalization() {
+    this.node.setAttribute('aria-label', I18n.t('pop_service'));
     this.btnSpeak.title = I18n.t('btn_speak');
     this.btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
     this.btnSave.title = I18n.t('btn_save');
     this.btnSave.setAttribute('aria-label', I18n.t('btn_save'));
     this.btnClose.title = I18n.t('btn_close');
     this.btnClose.setAttribute('aria-label', I18n.t('btn_close'));
-    this.trEl.title = I18n.t('pop_copy_hint');
+    this.trEl.title = this.currentTranslationText ? I18n.t('pop_copy_hint') : '';
+  }
+
+  _setTranslationCopyable(copyable) {
+    this.trEl.classList.toggle('ywc-tr-static', !copyable);
+    if (copyable) {
+      this.trEl.tabIndex = 0;
+      this.trEl.setAttribute('role', 'button');
+      this.trEl.title = I18n.t('pop_copy_hint');
+    } else {
+      this.trEl.tabIndex = -1;
+      if (typeof this.trEl.removeAttribute === 'function') this.trEl.removeAttribute('role');
+      this.trEl.title = '';
+    }
   }
 
   resetCopyState() {
@@ -131,6 +147,7 @@ export class TranslationPopup {
   showLoading(text) {
     this.resetCopyState();
     this.currentTranslationText = '';
+    this._setTranslationCopyable(false);
     this.srcEl.textContent = text;
     this.readEl.style.display = 'none';
     this.altEl.style.display = 'none';
@@ -149,6 +166,7 @@ export class TranslationPopup {
   showResult(text, res) {
     this.resetCopyState();
     this.currentTranslationText = res.main;
+    this._setTranslationCopyable(Boolean(res.main));
     this.srcEl.textContent = text;
     this.trEl.textContent = res.main;
     this.badgeEl.textContent = `${I18n.t('pop_service')}: ${res.providerName}`;
@@ -188,6 +206,7 @@ export class TranslationPopup {
   showError(text, message) {
     this.resetCopyState();
     this.currentTranslationText = '';
+    this._setTranslationCopyable(false);
     this.srcEl.textContent = text;
     this.readEl.style.display = 'none';
     this.altEl.style.display = 'none';
@@ -206,6 +225,7 @@ export class TranslationPopup {
   updateSaveButton(isSaved) {
     this.btnSave.textContent = '⭐';
     this.btnSave.classList.toggle('ywc-dim', !isSaved);
+    this.btnSave.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
   }
 
   close() { this.resetCopyState(); this.node.classList.remove('ywc-open'); }

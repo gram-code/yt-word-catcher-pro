@@ -22,6 +22,12 @@ export class YouTubeAdapter {
     this._destroyed = false;
     this._captionsScheduler = null;
     this._playerScheduler = null;
+    this._lastRouteKey = '';
+  }
+
+  _getRouteKey() {
+    if (typeof location === 'undefined') return '';
+    return `${location.pathname || ''}${location.search || ''}`;
   }
 
   setStudyLang(lang) {
@@ -132,14 +138,26 @@ export class YouTubeAdapter {
       this._scheduleCaptions(() => this.callbacks.onCaptionsChange(this.readCaptions()));
     });
 
-    const onRouteChange = () => {
+    this._lastRouteKey = this._getRouteKey();
+
+    const onNavigateFinish = () => {
+      this._lastRouteKey = this._getRouteKey();
       this._stopBootObserver();
       this.checkPlayer();
       this.callbacks.onNavigate?.();
     };
 
-    window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
-    window.addEventListener('yt-page-data-updated', onRouteChange, { signal });
+    const onPageDataUpdated = () => {
+      const nextRoute = this._getRouteKey();
+      if (nextRoute !== this._lastRouteKey) {
+        onNavigateFinish();
+      } else {
+        this.checkPlayer();
+      }
+    };
+
+    window.addEventListener('yt-navigate-finish', onNavigateFinish, { signal });
+    window.addEventListener('yt-page-data-updated', onPageDataUpdated, { signal });
     window.addEventListener('load', () => this.checkPlayer(), { signal });
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', () => {
@@ -246,11 +264,12 @@ export class YouTubeAdapter {
     const rawV = new URLSearchParams(location.search).get('v');
     let vidId = (rawV && /^[a-zA-Z0-9_-]{11}$/.test(rawV)) ? rawV : '';
     if (!vidId) {
-      const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
+      const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})(?:\/|$)/);
       if (match) vidId = match[2];
     }
+    const sec = Math.max(0, Math.floor(Number(this.video?.currentTime) || 0));
     return vidId
-      ? `https://youtu.be/${vidId}?t=${Math.floor(this.video?.currentTime || 0)}`
+      ? `https://youtu.be/${vidId}?t=${sec}`
       : `${location.origin}${location.pathname}`;
   }
 

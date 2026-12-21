@@ -59,6 +59,8 @@ export class BaseModal {
     this.modal.addEventListener('keydown', e => {
       if (e.key !== 'Escape') e.stopPropagation();
     });
+    this.modal.addEventListener('keyup', e => e.stopPropagation());
+    this.modal.addEventListener('keypress', e => e.stopPropagation());
 
     window.addEventListener('keydown', this.keyHandler, true);
     this.onNavigateHandler = () => this.close({ handoff: false, resumeVideo: false });

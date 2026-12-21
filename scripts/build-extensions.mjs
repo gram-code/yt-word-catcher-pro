@@ -131,10 +131,14 @@ async function main() {
     fs.writeFileSync(path.join(outDir, 'popup.js'), popupBundle.code, 'utf8');
     fs.writeFileSync(path.join(outDir, 'options.js'), optionsBundle.code, 'utf8');
 
-    // Sync manifest version with package.json
+    // Verify source manifest version matches package.json (same strict check as userscript)
     const manifestPath = path.join(TARGETS_DIR, target, 'manifest.json');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-    manifest.version = pkg.version;
+    if (manifest.version !== pkg.version) {
+      throw new Error(
+        `Version mismatch: package.json is ${pkg.version} but ${path.relative(ROOT, manifestPath)} version is ${manifest.version}`
+      );
+    }
     fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
     console.log(
@@ -142,7 +146,16 @@ async function main() {
     );
 
     if (pack) {
-      const zipPath = path.join(DIST_DIR, 'packages', `yt-word-catcher-pro-${target}-v${pkg.version}.zip`);
+      const packagesDir = path.join(DIST_DIR, 'packages');
+      if (fs.existsSync(packagesDir)) {
+        const prefix = `yt-word-catcher-pro-${target}-v`;
+        for (const existing of fs.readdirSync(packagesDir)) {
+          if (existing.startsWith(prefix) && existing.endsWith('.zip')) {
+            fs.rmSync(path.join(packagesDir, existing), { force: true });
+          }
+        }
+      }
+      const zipPath = path.join(packagesDir, `yt-word-catcher-pro-${target}-v${pkg.version}.zip`);
       const bytes = await packDirectoryToZip(outDir, zipPath);
       console.log(`Packed ${path.relative(ROOT, zipPath)} (${bytes} bytes)`);
     }

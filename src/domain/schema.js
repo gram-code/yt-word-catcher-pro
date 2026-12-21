@@ -61,6 +61,26 @@ export function buildProviderOrder(primary) {
   return def;
 }
 
+export function resolveProviderOrder(cfg) {
+  const def = DEFAULT_CONFIG.providerOrder;
+  const seen = new Set();
+  const order = [];
+  const src = Array.isArray(cfg?.providerOrder) ? cfg.providerOrder : [];
+  for (const id of src) {
+    if (typeof id === 'string' && def.includes(id) && !seen.has(id)) {
+      seen.add(id);
+      order.push(id);
+    }
+  }
+  for (const id of def) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      order.push(id);
+    }
+  }
+  return order;
+}
+
 export function sanitizeTtsOrder(arr) {
   const def = TTS_ENGINE_IDS;
   const seen = new Set();

@@ -417,6 +417,9 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(store2.getConfig().theme, 'classic');
     await delayedMock.flushNextSet();
     await adapter2.flush();
+    // Once Tab B's queued write actually lands in storage last, Tab B reconciles its cache with storage truth.
+    assert.equal(delayedMock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'midnight');
+    assert.equal(store2.getConfig().theme, 'midnight');
 
     store.destroy();
     store2.destroy();
@@ -450,6 +453,84 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     assert.equal(store3.getConfig().theme, 'midnight');
     assert.equal(failingMock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'midnight');
     store3.destroy();
+
+    // Legacy v11 DeepL key must NOT be wiped if write #1 fails storageSet while write #2 is queued
+    const legacyMock = createMockExtensionApi({
+      [STORAGE_KEYS.CONFIG]: { ...DEFAULT_CONFIG, deeplKey: realKey, _updatedAt: 1000 },
+    });
+    let failFirstLegacySet = true;
+    let releaseFirstLegacySet;
+    const origLegacySet = legacyMock.api.storage.local.set;
+    legacyMock.api.storage.local.set = items => {
+      if (failFirstLegacySet) {
+        failFirstLegacySet = false;
+        return new Promise((_res, rej) => {
+          releaseFirstLegacySet = () => rej(new Error('Transient set error'));
+        });
+      }
+      return origLegacySet(items);
+    };
+    const legacyAdapter = new ExtensionStorageAdapter({ api: legacyMock.api, now: () => 6000, maskSecrets: true });
+    await legacyAdapter.init();
+    legacyAdapter.writeConfig({ ...DEFAULT_CONFIG, deeplKey: DEEPL_STORED_SENTINEL, theme: 'light' });
+    await new Promise(r => setTimeout(r, 10));
+    legacyAdapter.writeConfig({ ...DEFAULT_CONFIG, deeplKey: DEEPL_STORED_SENTINEL, theme: 'classic' });
+    releaseFirstLegacySet();
+    const okLegacy = await legacyAdapter.flush();
+    assert.equal(okLegacy, true);
+    assert.equal(legacyMock.getLocal()[STORAGE_KEYS.DEEPL_KEY], realKey);
+    assert.equal(legacyMock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'classic');
+  });
+
+  it('enforces exact API paths, streaming response byte limits with body cancel, and avoids non-TypeError retries in browser-api', async () => {
+    // Subpath under allowed endpoint is rejected
+    assert.equal(validateProxyRequest({ url: 'https://translate.googleapis.com/translate_a/single/extra', method: 'GET' }).ok, false);
+
+    // Chunked response without Content-Length exceeding MAX_RESPONSE_BYTES must cancel reader early
+    let readerCancelled = false;
+    const chunk = new Uint8Array(600 * 1024);
+    let reads = 0;
+    const streamBg = createBackgroundController({
+      runtimeId: 'ext-self',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: {
+          getReader: () => ({
+            read: async () => {
+              reads++;
+              if (reads <= 10) return { done: false, value: chunk };
+              return { done: true, value: undefined };
+            },
+            cancel: async () => { readerCancelled = true; },
+            releaseLock: () => {},
+          }),
+        },
+      }),
+    });
+    const streamRes = await streamBg.handleMessage(
+      { type: 'ywc:http', method: 'GET', url: 'https://translate.googleapis.com/translate_a/single?q=hi' },
+      { id: 'ext-self' }
+    );
+    assert.equal(streamRes.ok, false);
+    assert.equal(streamRes.errorCode, 'network');
+    assert.equal(readerCancelled, true);
+    assert.ok(reads <= 4, `Expected early stream abort, got ${reads} reads`);
+
+    // Chrome callback path does not re-invoke API on non-TypeError synchronous throws
+    let invokeCount = 0;
+    const chromeMock = {
+      runtime: {
+        id: 'chrome-test',
+        sendMessage: () => {
+          invokeCount++;
+          throw new Error('Extension context invalidated');
+        },
+      },
+    };
+    await assert.rejects(sendRuntimeMessage(chromeMock, { type: 'ywc:ping' }), /Extension context invalidated/);
+    assert.equal(invokeCount, 1);
   });
 
   it('builds clean Chrome and Firefox MV3 bundles with _locales, options_ui, valid icons, and zero GM_* leaks', () => {

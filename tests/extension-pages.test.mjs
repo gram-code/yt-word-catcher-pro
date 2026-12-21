@@ -274,6 +274,31 @@ describe('Extension pages (popup, options, content-entry)', () => {
       await studySelect.dispatch('change');
       assert.equal(mock.getStoreData()[STORAGE_KEYS.CONFIG].studyLang, 'de');
 
+      // Rapid concurrent studySelect + nativeSelect edits must serialize without clobbering each other
+      const nativeSelect = dom.byId.get('ywc-pop-native');
+      const origGet = mock.api.storage.local.get;
+      mock.api.storage.local.get = async keys => {
+        await new Promise(r => setTimeout(r, 5));
+        return origGet(keys);
+      };
+      studySelect.value = 'fr';
+      const p1 = studySelect.dispatch('change');
+      nativeSelect.value = 'es';
+      const p2 = nativeSelect.dispatch('change');
+      await Promise.all([p1, p2]);
+      mock.api.storage.local.get = origGet;
+      assert.equal(mock.getStoreData()[STORAGE_KEYS.CONFIG].studyLang, 'fr');
+      assert.equal(mock.getStoreData()[STORAGE_KEYS.CONFIG].nativeLang, 'es');
+
+      // Storage write errors surface visibly inside popup status area
+      const origSet = mock.api.storage.local.set;
+      mock.api.storage.local.set = async () => { throw new Error('QuotaExceeded'); };
+      studySelect.value = 'ja';
+      await studySelect.dispatch('change');
+      mock.api.storage.local.set = origSet;
+      assert.equal(dom.byId.get('ywc-pop-status').style.display, 'block');
+      assert.equal(dom.byId.get('ywc-pop-status').classList.contains('ywc-popup-status-err'), true);
+
       ctrl.store.destroy();
     } finally {
       dom.restore();
@@ -294,6 +319,7 @@ describe('Extension pages (popup, options, content-entry)', () => {
       const ctrl = await initOptionsPage({ api: mock.api });
       assert.equal(dom.root.lang, 'de');
       assert.equal(dom.root.getAttribute('data-ywc-theme'), 'youtube');
+      assert.ok(globalThis.document.title.includes('Einstellungen'));
 
       ctrl.openSettings();
       const settingsModal = ctrl.getActiveModal();
@@ -343,11 +369,18 @@ describe('Extension pages (popup, options, content-entry)', () => {
       assert.deepEqual(settingsReply, { ok: true });
       assert.ok(booted.app.activeModal);
 
+      // Toggling enabled from toolbar while SettingsModal is open syncs modal checkbox without clobbering preview
+      booted.app.activeModal.opts.onPreviewTheme('light');
       const toggleReply = await mock.dispatchRuntimeMessage({ type: 'ywc:toggle-enabled', enabled: false });
       assert.deepEqual(toggleReply, { ok: true, enabled: false });
       assert.equal(mock.getStoreData()[STORAGE_KEYS.CONFIG].enabled, false);
+      assert.equal(booted.app.activeModal.draftConfig.enabled, false);
+      assert.equal(booted.app.overlay.container.getAttribute('data-ywc-theme'), 'light');
 
       booted.app.destroy();
+      // Runtime message listener must be unregistered after destroy()
+      const afterDestroy = await mock.dispatchRuntimeMessage({ type: 'ywc:ping' });
+      assert.equal(afterDestroy, undefined);
     } finally {
       dom.restore();
     }

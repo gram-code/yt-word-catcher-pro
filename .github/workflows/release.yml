@@ -22,11 +22,25 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Verify release tag matches package.json version
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${PKG_VER}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VER}" >&2
+            exit 1
+          fi
+
       - name: Verify build and test suite
         run: npm run check
 
+      - name: Verify committed userscript bundle is up to date
+        run: git diff --exit-code yt-word-catcher-pro.user.js
+
       - name: Pack browser extension archives
-        run: npm run pack:extensions
+        run: |
+          npm run pack:extensions
+          unzip -t dist/packages/yt-word-catcher-pro-chrome-v*.zip
+          unzip -t dist/packages/yt-word-catcher-pro-firefox-v*.zip
 
       - name: Publish GitHub Release assets
         uses: softprops/action-gh-release@v2

@@ -59,6 +59,7 @@ export class ExtensionStorageAdapter {
     this._pendingConfig = new Map();
     this._pendingWords = new Map();
     this._needsLegacyKeyMigration = false;
+    this._lastWriteFailed = false;
     this._writeQueue = Promise.resolve();
     this._callbacks = { onExternalConfig: null, onExternalWords: null, onWriteError: null };
   }
@@ -98,16 +99,21 @@ export class ExtensionStorageAdapter {
     if (!this._api?.storage?.local) return;
     this._writeQueue = this._writeQueue
       .catch(() => {})
-      .then(task)
+      .then(async () => {
+        await task();
+        this._lastWriteFailed = false;
+      })
       .catch(async err => {
+        this._lastWriteFailed = true;
         if (typeof onError === 'function') {
           try { await onError(err); } catch {}
         }
       });
   }
 
-  flush() {
-    return this._writeQueue;
+  async flush() {
+    await this._writeQueue;
+    return !this._lastWriteFailed;
   }
 
   readConfig() {
@@ -141,16 +147,14 @@ export class ExtensionStorageAdapter {
     if (ts) this._pendingConfig.set(ts, stableJson(this._cache.config));
 
     const payload = { [STORAGE_KEYS.CONFIG]: persistCfg };
-    const migrateLegacyOnWrite = keepExistingSecret && this._needsLegacyKeyMigration;
     if (!keepExistingSecret) {
       // Explicit key set or clear: atomically update the isolated key entry.
       payload[STORAGE_KEYS.DEEPL_KEY] = rawNewKey;
-      this._needsLegacyKeyMigration = false;
     }
 
     this._enqueueTask(
       async () => {
-        if (migrateLegacyOnWrite) {
+        if (keepExistingSecret && this._needsLegacyKeyMigration) {
           // Do NOT catch/swallow storageGet errors here: abort write instead of risking key loss.
           const existingData = await storageGet(this._api, [STORAGE_KEYS.DEEPL_KEY, STORAGE_KEYS.CONFIG]);
           const existingDedicated = typeof existingData?.[STORAGE_KEYS.DEEPL_KEY] === 'string'
@@ -162,9 +166,11 @@ export class ExtensionStorageAdapter {
               payload[STORAGE_KEYS.DEEPL_KEY] = existingCfg.deeplKey.trim();
             }
           }
-          this._needsLegacyKeyMigration = false;
         }
         await storageSet(this._api, payload);
+        // Only clear the legacy migration flag AFTER storageSet succeeds so a failed write
+        // followed by another queued write can never wipe an unmigrated v11 DeepL key.
+        this._needsLegacyKeyMigration = false;
       },
       async err => {
         if (ts) this._pendingConfig.delete(ts);
@@ -233,8 +239,13 @@ export class ExtensionStorageAdapter {
         const expected = nextTs ? this._pendingConfig.get(nextTs) : undefined;
 
         if (nextTs && expected !== undefined && expected === stableJson(nextCfg)) {
-          // Exact self-echo from one of our own writes — ignore.
+          // Exact self-echo from one of our own writes.
           this._pendingConfig.delete(nextTs);
+          // If an external write intervened before our write flushed, reconcile cache to what actually landed last.
+          if (this._pendingConfig.size === 0 && stableJson(this._cache.config) !== expected) {
+            this._cache.config = nextCfg;
+            try { onExternalConfig(); } catch {}
+          }
         } else if (nextTs && curTs && nextTs < curTs) {
           // Stale out-of-order write — ignore so cache never rolls back.
         } else {
@@ -255,6 +266,11 @@ export class ExtensionStorageAdapter {
 
         if (nextTs && expected !== undefined && (!wordsChanged || expected === stableJson(nextWords))) {
           this._pendingWords.delete(nextTs);
+          if (this._pendingWords.size === 0 && wordsChanged && stableJson(this._cache.words) !== expected) {
+            this._cache.words = nextWords;
+            if (wordsTsChanged) this._cache.wordsTs = nextTs;
+            try { onExternalWords(); } catch {}
+          }
           return;
         }
         if (nextTs && this._cache.wordsTs && nextTs < this._cache.wordsTs) {

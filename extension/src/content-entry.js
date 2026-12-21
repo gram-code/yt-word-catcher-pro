@@ -21,7 +21,7 @@ export async function bootExtensionContent({ api = getExtensionApi(), force = fa
 
   if (api.runtime?.onMessage?.addListener) {
     const runtimeId = api.runtime.id || '';
-    api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    const onRuntimeMessage = (msg, sender, sendResponse) => {
       if (runtimeId && sender?.id !== runtimeId) return;
       if (!msg || typeof msg !== 'object') return;
 
@@ -43,11 +43,21 @@ export async function bootExtensionContent({ api = getExtensionApi(), force = fa
         const next = typeof msg.enabled === 'boolean' ? msg.enabled : !app.store.getConfig().enabled;
         app.setEnabled(next);
         storageAdapter.flush()
-          .then(() => { try { sendResponse({ ok: true, enabled: app.store.getConfig().enabled }); } catch {} })
-          .catch(() => { try { sendResponse({ ok: true, enabled: app.store.getConfig().enabled }); } catch {} });
+          .then(saved => {
+            const reply = { ok: true, enabled: app.store.getConfig().enabled };
+            if (saved === false) reply.saved = false;
+            try { sendResponse(reply); } catch {}
+          })
+          .catch(() => { try { sendResponse({ ok: true, saved: false, enabled: app.store.getConfig().enabled }); } catch {} });
         return true;
       }
-    });
+    };
+    api.runtime.onMessage.addListener(onRuntimeMessage);
+    const origDestroy = app.destroy.bind(app);
+    app.destroy = () => {
+      try { api.runtime.onMessage.removeListener?.(onRuntimeMessage); } catch {}
+      origDestroy();
+    };
   }
 
   try {

@@ -1,7 +1,7 @@
 # YT Word Catcher Pro
 
 <p>
-  <img src="https://img.shields.io/badge/version-12.0.2-blue" alt="Version 12.0.2" height="20" />
+  <img src="https://img.shields.io/badge/version-12.0.3-blue" alt="Version 12.0.3" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://github.com/gram-code/yt-word-catcher-pro/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Releases-Chrome%20%7C%20Firefox-2ea44f" alt="GitHub Releases" height="20" /></a>
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-Userscript-red" alt="Install Userscript on GreasyFork" height="20" /></a>
@@ -18,7 +18,7 @@ This project was **vibe-coded with AI** — iteratively built, audited for secur
 
 Why you can still inspect and trust it:
 - **Readable, unminified output:** Authored as clean ES modules in [`src/`](./src) and [`extension/`](./extension) and assembled into unminified, unobfuscated bundles by a tiny zero-dependency build script ([`scripts/bundler-core.mjs`](./scripts/bundler-core.mjs)) — zero `node_modules` and zero third-party runtime libraries.
-- **Inspectable & tested source:** Every build target can be audited line-by-line before installing, and the full test suite (`npm test`, 71 tests) runs on built-in Node.js with no package installation.
+- **Inspectable & tested source:** Every build target can be audited line-by-line before installing, and the full test suite (`npm test`, 76 tests) runs on built-in Node.js with no package installation.
 - **Contributions welcome:** Bug reports, edge-case fixes, translations, and pull requests are always appreciated.
 
 ---

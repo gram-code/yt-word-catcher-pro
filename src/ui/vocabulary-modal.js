@@ -32,6 +32,7 @@ export class VocabularyModal extends BaseModal {
     this._rebuildFlashcardPanel = null;
     this._cardsDirty = false;
     this._cardsEmpty = true;
+    this._listDirty = false;
     this._exportDirty = false;
     this._currentCardKey = '';
     this._currentCardFlipped = false;
@@ -76,10 +77,15 @@ export class VocabularyModal extends BaseModal {
       ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
     const pill = DOM.el('button', `ywc-pair-pill ${pair === this.pair ? 'active' : ''}`, `${this.pairLabel(pair)} (${count})`);
     pill.type = 'button';
+    pill.setAttribute('aria-pressed', pair === this.pair ? 'true' : 'false');
     this.pairPills.set(pair, pill);
     pill.onclick = () => {
-      this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
+      this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => {
+        el.classList.remove('active');
+        el.setAttribute('aria-pressed', 'false');
+      });
       pill.classList.add('active');
+      pill.setAttribute('aria-pressed', 'true');
       this.switchPair(pair);
     };
     if (this.pairBar) this.pairBar.appendChild(pill);
@@ -111,7 +117,12 @@ export class VocabularyModal extends BaseModal {
         this._rebuildFlashcardPanel();
       }
     }
-    if (this._renderListItems) this._renderListItems();
+    if (this._activeTab === 'list' && this._renderListItems) {
+      this._renderListItems();
+      this._listDirty = false;
+    } else {
+      this._listDirty = true;
+    }
     this.refreshExportContent();
   }
 
@@ -180,14 +191,18 @@ export class VocabularyModal extends BaseModal {
     this.contentWrap = DOM.el('div');
     const tabs = DOM.el('div', 'ywc-tabs');
     tabs.setAttribute('role', 'tablist');
+    const tabOrder = ['cards', 'list', 'export'];
     const tabBtns = {
       cards: DOM.el('button', 'ywc-tab', I18n.t('tab_cards')),
       list: DOM.el('button', 'ywc-tab', I18n.t('tab_list')),
       export: DOM.el('button', 'ywc-tab', I18n.t('tab_export')),
     };
-    Object.values(tabBtns).forEach(b => {
+    tabOrder.forEach(name => {
+      const b = tabBtns[name];
       b.type = 'button';
+      b.id = `ywc-vocab-tab-${name}`;
       b.setAttribute('role', 'tab');
+      b.setAttribute('aria-controls', `ywc-vocab-panel-${name}`);
     });
     tabs.append(tabBtns.cards, tabBtns.list, tabBtns.export);
 
@@ -196,7 +211,12 @@ export class VocabularyModal extends BaseModal {
       list: this.createListTab(),
       export: this.createExportTab(),
     };
-    Object.values(panels).forEach(p => p.setAttribute('role', 'tabpanel'));
+    tabOrder.forEach(name => {
+      const p = panels[name];
+      p.id = `ywc-vocab-panel-${name}`;
+      p.setAttribute('role', 'tabpanel');
+      p.setAttribute('aria-labelledby', `ywc-vocab-tab-${name}`);
+    });
     this._cardsDirty = false;
 
     this._rebuildFlashcardPanel = () => {
@@ -206,7 +226,9 @@ export class VocabularyModal extends BaseModal {
       }
       const oldPanel = panels.cards;
       const nextPanel = this.createFlashcardTab();
+      nextPanel.id = 'ywc-vocab-panel-cards';
       nextPanel.setAttribute('role', 'tabpanel');
+      nextPanel.setAttribute('aria-labelledby', 'ywc-vocab-tab-cards');
       nextPanel.classList.toggle('active', this._activeTab === 'cards');
       if (oldPanel && oldPanel.parentNode === this.contentWrap) {
         this.contentWrap.insertBefore(nextPanel, oldPanel);
@@ -228,21 +250,36 @@ export class VocabularyModal extends BaseModal {
       if (name === 'export' && this._exportDirty) {
         this.refreshExportContent(true);
       }
+      if (name === 'list' && this._listDirty && this._renderListItems) {
+        this._renderListItems();
+        this._listDirty = false;
+      }
       Object.entries(tabBtns).forEach(([k, b]) => {
-        b.classList.toggle('active', k === name);
-        b.setAttribute('aria-selected', k === name ? 'true' : 'false');
+        const isActive = k === name;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        b.tabIndex = isActive ? 0 : -1;
       });
       Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
       if (this.cardKeyHandler) {
         window.removeEventListener('keydown', this.cardKeyHandler, true);
         if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
       }
-      if (name === 'list' && this._renderListItems) this._renderListItems();
     };
 
-    tabBtns.cards.onclick = () => activateTab('cards');
-    tabBtns.list.onclick = () => activateTab('list');
-    tabBtns.export.onclick = () => activateTab('export');
+    tabOrder.forEach((name, i) => {
+      tabBtns[name].onclick = () => activateTab(name);
+      tabBtns[name].addEventListener('keydown', e => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        const nextIdx = e.key === 'Home' ? 0
+          : e.key === 'End' ? tabOrder.length - 1
+          : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabOrder.length) % tabOrder.length;
+        const nextName = tabOrder[nextIdx];
+        activateTab(nextName);
+        tabBtns[nextName].focus();
+      });
+    });
 
     activateTab(this._activeTab || 'cards');
     this.contentWrap.append(tabs, panels.cards, panels.list, panels.export);
@@ -278,6 +315,7 @@ export class VocabularyModal extends BaseModal {
     const cardBox = DOM.el('div', 'ywc-card-box');
     cardBox.tabIndex = 0;
     cardBox.setAttribute('role', 'button');
+    cardBox.setAttribute('aria-label', I18n.t('btn_flip'));
     const wEl = DOM.el('div', 'ywc-card-word');
     wEl.lang = toHtmlLang(pairStudy);
     const readEl = DOM.el('div', 'ywc-read');
@@ -336,7 +374,7 @@ export class VocabularyModal extends BaseModal {
       this.list = this.opts.onDeleteWord(item.w, this.pair);
       this.wordsMap = this.opts.getWordsMap();
       this.updatePairPill(this.pair);
-      if (this._renderListItems) this._renderListItems();
+      this._listDirty = true;
       this.refreshExportContent();
       shuffled.splice(idx, 1);
       if (shuffled.length === 0) {
@@ -349,6 +387,7 @@ export class VocabularyModal extends BaseModal {
         }
         fcContent.textContent = '';
         fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
+        this.modal.focus();
         return;
       }
       if (idx >= shuffled.length) idx = 0;
@@ -529,7 +568,12 @@ export class VocabularyModal extends BaseModal {
       }
     };
     this._renderListItems = () => renderRows();
-    renderRows({ resetLimit: true });
+    if (this._activeTab === 'list') {
+      renderRows({ resetLimit: true });
+      this._listDirty = false;
+    } else {
+      this._listDirty = true;
+    }
     listContent.append(searchInp, rowsWrap);
     return listContent;
   }
@@ -557,6 +601,7 @@ export class VocabularyModal extends BaseModal {
     this.btnCopy = btnCopy;
     btnCopy.onclick = async () => {
       if (this.list.length === 0) return;
+      if (this._exportDirty) this.refreshExportContent(true);
       let copied = false;
       try {
         await navigator.clipboard.writeText(ta.value);
@@ -582,6 +627,7 @@ export class VocabularyModal extends BaseModal {
     this.btnDl = btnDl;
     btnDl.onclick = () => {
       if (this.list.length === 0) return;
+      if (this._exportDirty) this.refreshExportContent(true);
       const blob = new Blob([ta.value], { type: 'text/plain;charset=utf-8' });
       this.downloadBlob(blob, AnkiExporter.safeDeckFilename(this.pair));
     };
@@ -645,6 +691,16 @@ export class VocabularyModal extends BaseModal {
             importStatus.className = 'ywc-import-status ywc-import-err';
             return;
           }
+          if (res.added > 0 && typeof this.opts.onFlushWrite === 'function') {
+            const persisted = await this.opts.onFlushWrite();
+            if (this.isClosed) return;
+            if (persisted === false) {
+              this.syncExternalWords(this.opts.getWordsMap());
+              importStatus.textContent = I18n.t('storage_write_err');
+              importStatus.className = 'ywc-import-status ywc-import-err';
+              return;
+            }
+          }
           this.syncExternalWords(this.opts.getWordsMap());
           importStatus.textContent = `${I18n.t('import_ok')}: +${res.added} (${res.skipped} ${I18n.t('import_skipped')})`;
           importStatus.className = 'ywc-import-status ywc-import-ok';
@@ -688,9 +744,10 @@ export class VocabularyModal extends BaseModal {
       this.list = [];
       this.updatePairPill(this.pair);
       this.switchPair(this.pair, true);
+      this.modal.focus();
     };
 
-    this.refreshExportContent(true);
+    this.refreshExportContent(false);
     exBar.append(btnCopy, btnDl, btnDlAll, btnDlJson);
     if (btnImportJson) exBar.appendChild(btnImportJson);
     exBar.appendChild(btnClear);

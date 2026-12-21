@@ -1,7 +1,20 @@
-import { DEEPL_STORED_SENTINEL, PROVIDER_IDS, getProviderLang } from '../config/constants.js';
+import { DEEPL_STORED_SENTINEL, PROVIDER_IDS, PROVIDER_META, getProviderLang } from '../config/constants.js';
 import { I18n } from '../i18n/i18n.js';
-import { isConfiguredDeepLKey, isValidDeepLKey } from '../domain/schema.js';
+import { isConfiguredDeepLKey, isPlainObject, isValidDeepLKey, resolveProviderOrder } from '../domain/schema.js';
 import { HttpError } from './http-client.js';
+
+function parseProviderJson(text, expectArray, errMsg) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(errMsg);
+  }
+  if (expectArray ? !Array.isArray(parsed) : !isPlainObject(parsed)) {
+    throw new Error(errMsg);
+  }
+  return parsed;
+}
 
 export class TranslationProvider {
   constructor(id, name, badgeKey, hintKey, needKey = false) {
@@ -24,9 +37,11 @@ export class TranslationProvider {
 }
 
 export class GoogleProvider extends TranslationProvider {
-  constructor(http) {
-    super('google', 'Google', 'prov_google_badge', 'prov_google_hint');
+  constructor(http, t = key => I18n.t(key)) {
+    const m = PROVIDER_META.google;
+    super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
     this.http = http;
+    this.t = t;
   }
 
   async translate(text, cfg, signal) {
@@ -36,12 +51,13 @@ export class GoogleProvider extends TranslationProvider {
       method: 'GET',
       url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
     }, signal);
-    const data = JSON.parse(res.responseText);
-    const main = (data.sentences || []).map(s => s.trans || '').join('').trim();
-    const translitSrc = (data.sentences || []).map(s => String(s.src_translit || '').trim()).filter(Boolean).join(' ');
+    const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
+    const sentences = Array.isArray(data.sentences) ? data.sentences : [];
+    const main = sentences.map(s => s?.trans || '').join('').trim();
+    const translitSrc = sentences.map(s => String(s?.src_translit || '').trim()).filter(Boolean).join(' ');
     const alts = [];
-    (data.alternative_translations || []).forEach(a => {
-      (a.alternative || []).forEach(x => {
+    (Array.isArray(data.alternative_translations) ? data.alternative_translations : []).forEach(a => {
+      (Array.isArray(a?.alternative) ? a.alternative : []).forEach(x => {
         const w = String((x && x.word) || '').trim();
         if (w) alts.push(w);
       });
@@ -50,7 +66,10 @@ export class GoogleProvider extends TranslationProvider {
     const altList = [...new Set(alts)].filter(w => w.toLowerCase() !== mainLc).slice(0, 5);
     return {
       main,
-      dict: (data.dict || []).slice(0, 3).map(x => ({ pos: x.pos, terms: (x.terms || []).slice(0, 5) })),
+      dict: (Array.isArray(data.dict) ? data.dict : []).slice(0, 3).map(x => ({
+        pos: x?.pos,
+        terms: (Array.isArray(x?.terms) ? x.terms : []).slice(0, 5),
+      })),
       translitSrc,
       alts: altList,
     };
@@ -59,7 +78,8 @@ export class GoogleProvider extends TranslationProvider {
 
 export class EdgeProvider extends TranslationProvider {
   constructor(http, t) {
-    super('edge', 'MS Bing', 'prov_edge_badge', 'prov_edge_hint');
+    const m = PROVIDER_META.edge;
+    super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
     this.http = http;
     this.t = t;
     this.token = { val: '', exp: 0 };
@@ -119,14 +139,15 @@ export class EdgeProvider extends TranslationProvider {
         throw err;
       }
     }
-    const data = JSON.parse(res.responseText);
+    const data = parseProviderJson(res.responseText, true, this.t('err_empty'));
     return { main: (data[0]?.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
   }
 }
 
 export class DeepLProvider extends TranslationProvider {
   constructor(http, t) {
-    super('deepl', 'DeepL', 'prov_deepl_badge', 'prov_deepl_hint', true);
+    const m = PROVIDER_META.deepl;
+    super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
     this.http = http;
     this.t = t;
   }
@@ -150,14 +171,15 @@ export class DeepLProvider extends TranslationProvider {
       useStoredDeepLKey: useStoredKey,
       data: `text=${encodeURIComponent(text)}&source_lang=${encodeURIComponent(sourceLang)}&target_lang=${encodeURIComponent(targetLang)}`,
     }, signal);
-    const data = JSON.parse(res.responseText);
+    const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
     return { main: (data.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
   }
 }
 
 export class MyMemoryProvider extends TranslationProvider {
   constructor(http, t) {
-    super('mymemory', 'MyMemory', 'prov_mm_badge', 'prov_mm_hint');
+    const m = PROVIDER_META.mymemory;
+    super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
     this.http = http;
     this.t = t;
   }
@@ -169,7 +191,7 @@ export class MyMemoryProvider extends TranslationProvider {
       method: 'GET',
       url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
     }, signal);
-    const data = JSON.parse(res.responseText);
+    const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
     // MyMemory may return HTTP 200 with a non-200 numeric or string responseStatus on errors.
     if (data.responseStatus !== undefined && data.responseStatus !== null && Number(data.responseStatus) !== 200) {
       throw new Error(data.responseDetails || this.t('err_empty'));
@@ -185,7 +207,7 @@ export class TranslationManager {
     this.http = httpClient;
     this.t = t;
     this.providers = {
-      google: new GoogleProvider(this.http),
+      google: new GoogleProvider(this.http, this.t),
       edge: new EdgeProvider(this.http, this.t),
       deepl: new DeepLProvider(this.http, this.t),
       mymemory: new MyMemoryProvider(this.http, this.t),
@@ -203,23 +225,12 @@ export class TranslationManager {
     }
   }
 
+  resetAllCooldowns() {
+    Object.values(this.providers).forEach(p => p.resetCooldown());
+  }
+
   resolveOrder(cfg) {
-    const seen = new Set();
-    const order = [];
-    const src = Array.isArray(cfg.providerOrder) ? cfg.providerOrder : [];
-    for (const id of src) {
-      if (Object.hasOwn(this.providers, id) && !seen.has(id)) {
-        seen.add(id);
-        order.push(id);
-      }
-    }
-    for (const id of this.defaultOrder) {
-      if (!seen.has(id)) {
-        seen.add(id);
-        order.push(id);
-      }
-    }
-    return order;
+    return resolveProviderOrder(cfg);
   }
 
   _formatError(err) {
@@ -227,6 +238,9 @@ export class TranslationManager {
       if (err.code === 'timeout') return this.t('err_timeout');
       if (err.code === 'http' && err.status) return `${this.t('err_network')} (HTTP ${err.status})`;
       return this.t('err_network');
+    }
+    if (err instanceof SyntaxError || err instanceof TypeError) {
+      return this.t('err_empty');
     }
     return (err && err.message) || this.t('err_network');
   }

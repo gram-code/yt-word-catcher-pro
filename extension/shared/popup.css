@@ -1,18 +1,22 @@
 :root[data-ywc-theme="classic"] {
+  color-scheme: dark;
   --ywc-bg: #18181b; --ywc-panel: #27272a; --ywc-panel-h: #3f3f46; --ywc-fg: #f4f4f5;
-  --ywc-mut: #a1a1aa; --ywc-acc: #ffd600; --ywc-acc-fg: #000; --ywc-brd: #3f3f46;
+  --ywc-mut: #a1a1aa; --ywc-acc: #ffd600; --ywc-acc-fg: #000; --ywc-brd: #3f3f46; --ywc-err: #f87171;
 }
 :root[data-ywc-theme="youtube"] {
+  color-scheme: dark;
   --ywc-bg: #0f0f0f; --ywc-panel: #212121; --ywc-panel-h: #3d3d3d; --ywc-fg: #f1f1f1;
-  --ywc-mut: #aaa; --ywc-acc: #fff; --ywc-acc-fg: #0f0f0f; --ywc-brd: #303030;
+  --ywc-mut: #aaa; --ywc-acc: #fff; --ywc-acc-fg: #0f0f0f; --ywc-brd: #303030; --ywc-err: #ff8f8f;
 }
 :root[data-ywc-theme="light"] {
+  color-scheme: light;
   --ywc-bg: #ffffff; --ywc-panel: #f2f2f2; --ywc-panel-h: #e5e5e5; --ywc-fg: #0f0f0f;
-  --ywc-mut: #606060; --ywc-acc: #065fd4; --ywc-acc-fg: #fff; --ywc-brd: #e0e0e0;
+  --ywc-mut: #606060; --ywc-acc: #065fd4; --ywc-acc-fg: #fff; --ywc-brd: #e0e0e0; --ywc-err: #c62828;
 }
 :root[data-ywc-theme="midnight"] {
+  color-scheme: dark;
   --ywc-bg: #000000; --ywc-panel: #101010; --ywc-panel-h: #1f1f1f; --ywc-fg: #eaeaea;
-  --ywc-mut: #8a8a8a; --ywc-acc: #00e5a0; --ywc-acc-fg: #000; --ywc-brd: #242424;
+  --ywc-mut: #8a8a8a; --ywc-acc: #00e5a0; --ywc-acc-fg: #000; --ywc-brd: #242424; --ywc-err: #ff7070;
 }
 
 * { box-sizing: border-box; }
@@ -127,9 +131,23 @@ body {
   font: inherit;
 }
 
-.ywc-popup-field select:focus {
-  outline: none;
+.ywc-popup-toggle:focus-within {
   border-color: var(--ywc-acc);
+}
+
+.ywc-popup-field select:focus {
+  border-color: var(--ywc-acc);
+}
+
+.ywc-popup-field select:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.ywc-popup-field select:focus-visible,
+.ywc-popup-btn:focus-visible,
+.ywc-popup-toggle input:focus-visible {
+  outline: 2px solid var(--ywc-acc);
+  outline-offset: 2px;
 }
 
 .ywc-popup-actions {
@@ -178,6 +196,11 @@ body {
   color: var(--ywc-mut);
   text-align: center;
   display: none;
+}
+
+.ywc-popup-status-err {
+  color: var(--ywc-err);
+  font-weight: 600;
 }
 
 body.ywc-options-body {

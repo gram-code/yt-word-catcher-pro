@@ -1,7 +1,7 @@
-import { THEMES, toHtmlLang } from '../../src/config/constants.js';
+import { THEMES, getProviderMeta, toHtmlLang } from '../../src/config/constants.js';
+import { resolveProviderOrder } from '../../src/domain/schema.js';
 import { I18n } from '../../src/i18n/i18n.js';
 import { HttpClient } from '../../src/services/http-client.js';
-import { TranslationManager } from '../../src/services/providers.js';
 import { TtsService } from '../../src/services/tts-service.js';
 import { AppStore } from '../../src/storage/app-store.js';
 import { SettingsModal } from '../../src/ui/settings-modal.js';
@@ -19,7 +19,6 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
 
   const store = new AppStore(adapter, { browserLang: typeof navigator !== 'undefined' ? navigator.language : 'en' });
   const httpClient = new HttpClient(createExtensionHttpTransport(api));
-  const transManager = new TranslationManager(httpClient);
   const tts = new TtsService(httpClient);
 
   const root = document.documentElement;
@@ -38,6 +37,9 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
     I18n.init(cfg.uiLang);
     root.lang = toHtmlLang(cfg.uiLang);
     root.setAttribute('data-ywc-theme', Object.hasOwn(THEMES, cfg.theme) ? cfg.theme : 'youtube');
+    if (typeof document !== 'undefined') {
+      document.title = `YT Word Catcher Pro — ${I18n.t('vocab_title')} & ${I18n.t('btn_settings')}`;
+    }
     const count = store.getWords(store.getPairKey()).length;
     btnVocab.textContent = `📖 ${I18n.t('vocab_title')} (${count})`;
     btnSettings.textContent = `⚙️ ${I18n.t('btn_settings')}`;
@@ -49,8 +51,8 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
     const freshCfg = store.reloadConfig();
     activeModal = new SettingsModal({
       config: freshCfg,
-      resolveProviderOrder: cfg => transManager.resolveOrder(cfg),
-      getProvider: id => transManager.getProvider(id),
+      resolveProviderOrder: cfg => resolveProviderOrder(cfg),
+      getProvider: id => getProviderMeta(id),
       onOpen: m => { activeModal = m; },
       onClose: m => {
         tts.stop();
@@ -65,7 +67,6 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
       onRevertPreview: () => applyThemeAndLabels(),
       onSave: nextCfg => {
         store.saveConfig(nextCfg);
-        transManager.resetProviderCooldown?.('deepl');
         applyThemeAndLabels();
       },
     });
@@ -86,6 +87,7 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
       onOpenSettings: () => openSettings(),
       onSpeak: (word, studyLang) => tts.speak(word, studyLang, store.getConfig().ttsOrder),
       onImportBackup: raw => store.importWordsBackup(raw),
+      onFlushWrite: () => store.flush(),
       onDeleteWord: (word, pair) => store.deleteWord(word, pair),
       onClearPair: pair => store.clearWords(pair),
     });
@@ -108,6 +110,13 @@ export async function initOptionsPage({ api = getExtensionApi() } = {}) {
   applyThemeAndLabels();
   btnVocab.addEventListener('click', openVocab);
   btnSettings.addEventListener('click', openSettings);
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => {
+      tts.clearCache();
+      store.destroy();
+    }, { once: true });
+  }
 
   try {
     speechSynthesis.getVoices();

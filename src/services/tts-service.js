@@ -8,16 +8,21 @@ export class TtsService {
     this.currentAudio = null;
     this.activeReqId = 0;
     this._fetchAc = null;
+    this._osDelayTimer = null;
     this._revokeTimers = new Set();
     // Pluggable strategy table keyed by engine id (matches TTS_ENGINES).
     this.engines = {
       google: (clean, lang, ctx) => this._speakGoogle(clean, lang, ctx),
-      os: (clean, lang) => Promise.resolve(this.speakOs(clean, lang)),
+      os: (clean, lang, ctx) => this._speakOsWithFallback(clean, lang, ctx),
     };
   }
 
   stop() {
     this.activeReqId++;
+    if (this._osDelayTimer) {
+      clearTimeout(this._osDelayTimer);
+      this._osDelayTimer = null;
+    }
     if (this._fetchAc) {
       this._fetchAc.abort();
       this._fetchAc = null;
@@ -26,7 +31,19 @@ export class TtsService {
       try { this.currentAudio.pause(); } catch {}
       this.currentAudio = null;
     }
-    try { speechSynthesis.cancel(); } catch {}
+    let cancelledOs = false;
+    try {
+      if (typeof speechSynthesis !== 'undefined') {
+        const active = speechSynthesis.speaking === undefined
+          ? true
+          : Boolean(speechSynthesis.speaking || speechSynthesis.pending);
+        if (active) {
+          speechSynthesis.cancel();
+          cancelledOs = Boolean(speechSynthesis.speaking || speechSynthesis.pending);
+        }
+      }
+    } catch {}
+    return cancelledOs;
   }
 
   clearCache() {
@@ -68,10 +85,47 @@ export class TtsService {
     }
   }
 
+  async _speakOsWithFallback(clean, lang, { key, reqId, signal, cancelledOs, remainingIds }) {
+    // Avoid Chromium's synchronous cancel() + speak() utterance drop bug when
+    // an active OS utterance was just cancelled.
+    if (cancelledOs) {
+      await new Promise(resolve => {
+        this._osDelayTimer = setTimeout(() => {
+          this._osDelayTimer = null;
+          resolve();
+        }, 25);
+      });
+      if (reqId !== this.activeReqId) return true;
+    }
+
+    const triggerFallback = () => {
+      if (reqId !== this.activeReqId || !remainingIds.length) return;
+      const fbAc = new AbortController();
+      this._fetchAc = fbAc;
+      (async () => {
+        try {
+          for (const nextId of remainingIds) {
+            if (reqId !== this.activeReqId) return;
+            const nextEngine = Object.hasOwn(this.engines, nextId) ? this.engines[nextId] : null;
+            if (!nextEngine) continue;
+            const ok = await nextEngine(clean, lang, {
+              key, reqId, signal: fbAc.signal, cancelledOs: false, remainingIds: [],
+            });
+            if (ok || reqId !== this.activeReqId) return;
+          }
+        } finally {
+          if (this._fetchAc === fbAc) this._fetchAc = null;
+        }
+      })().catch(() => {});
+    };
+
+    return this.speakOs(clean, lang, { onAsyncError: triggerFallback });
+  }
+
   async speak(text, lang, order) {
     const clean = String(text || '').trim();
     if (!clean) return;
-    this.stop();
+    const cancelledOs = this.stop();
     const key = `${lang}|${clean}`;
     const seq = Array.isArray(order) && order.length ? order : TTS_ENGINE_IDS;
     const reqId = ++this.activeReqId;
@@ -79,11 +133,18 @@ export class TtsService {
     this._fetchAc = ac;
 
     try {
-      for (const id of seq) {
+      for (let i = 0; i < seq.length; i++) {
+        const id = seq[i];
         if (reqId !== this.activeReqId) return;
         const engine = Object.hasOwn(this.engines, id) ? this.engines[id] : null;
         if (!engine) continue;
-        const ok = await engine(clean, lang, { key, reqId, signal: ac.signal });
+        const ok = await engine(clean, lang, {
+          key,
+          reqId,
+          signal: ac.signal,
+          cancelledOs,
+          remainingIds: seq.slice(i + 1),
+        });
         if (ok || reqId !== this.activeReqId) return;
       }
       if (reqId === this.activeReqId && !seq.includes('os')) {
@@ -149,7 +210,7 @@ export class TtsService {
     });
   }
 
-  speakOs(text, lang) {
+  speakOs(text, lang, { onAsyncError = null } = {}) {
     try {
       if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
         return false;
@@ -157,6 +218,18 @@ export class TtsService {
       const u = new SpeechSynthesisUtterance(text);
       const data = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
       u.lang = data ? data.tts : lang;
+      if (typeof onAsyncError === 'function') {
+        let started = false;
+        let errored = false;
+        u.onstart = () => { started = true; };
+        u.onerror = ev => {
+          if (started || errored) return;
+          const code = ev?.error || '';
+          if (code === 'canceled' || code === 'interrupted') return;
+          errored = true;
+          onAsyncError();
+        };
+      }
       speechSynthesis.speak(u);
       return true;
     } catch (e) {

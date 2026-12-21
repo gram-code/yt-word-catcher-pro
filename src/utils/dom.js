@@ -7,7 +7,7 @@ const YOUTUBE_VIDEO_HOSTS = new Set([
   'm.youtube.com',
 ]);
 
-const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+const CJK_GAP_RE = /([\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\u3001-\u303F\uFF01-\uFF60])\s+([\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\u3001-\u303F\uFF01-\uFF60])/gu;
 const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
 const HAS_WORD_CHAR_RE = /\p{L}|\p{N}/u;
 

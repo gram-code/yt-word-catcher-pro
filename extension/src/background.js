@@ -49,7 +49,7 @@ export function validateProxyRequest(msg) {
   }
 
   const allowedPaths = Object.hasOwn(ALLOWED_API_PATHS, host) ? ALLOWED_API_PATHS[host] : [];
-  if (!allowedPaths.some(prefix => parsed.pathname === prefix || parsed.pathname.startsWith(`${prefix}/`))) {
+  if (!allowedPaths.includes(parsed.pathname)) {
     return { ok: false, error: 'Disallowed path' };
   }
 
@@ -134,6 +134,41 @@ export function buildTtsRefererSessionRule() {
   };
 }
 
+async function readResponseBytesWithLimit(res, maxBytes) {
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        total += chunk.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch {}
+          return { tooLarge: true, bytes: null };
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      try { reader.releaseLock?.(); } catch {}
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { tooLarge: false, bytes: merged };
+  }
+  return { tooLarge: false, bytes: null };
+}
+
+function cancelResponseBody(res) {
+  try { res?.body?.cancel?.().catch?.(() => {}); } catch {}
+}
+
 export function createBackgroundController({
   fetchImpl = globalThis.fetch,
   runtimeId = '',
@@ -196,24 +231,36 @@ export function createBackgroundController({
 
       const contentLen = Number(res.headers?.get?.('content-length') || 0);
       if (Number.isFinite(contentLen) && contentLen > MAX_RESPONSE_BYTES) {
+        cancelResponseBody(res);
         return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
       }
 
       if (checked.responseType === 'arraybuffer') {
         if (!res.ok) {
+          cancelResponseBody(res);
           return { ok: false, status: res.status, responseBase64: '' };
         }
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > MAX_RESPONSE_BYTES) {
+        const streamed = await readResponseBytesWithLimit(res, MAX_RESPONSE_BYTES);
+        if (streamed.tooLarge) {
+          return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
+        }
+        const bytes = streamed.bytes || new Uint8Array(await res.arrayBuffer());
+        if (bytes.byteLength > MAX_RESPONSE_BYTES) {
           return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
         }
         return {
           ok: true,
           status: res.status,
-          responseBase64: bytesToBase64(new Uint8Array(buf)),
+          responseBase64: bytesToBase64(bytes),
         };
       }
-      const responseText = await res.text();
+      const streamed = await readResponseBytesWithLimit(res, MAX_RESPONSE_BYTES);
+      if (streamed.tooLarge) {
+        return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
+      }
+      const responseText = streamed.bytes
+        ? new TextDecoder().decode(streamed.bytes)
+        : await res.text();
       if (responseText.length > MAX_RESPONSE_BYTES) {
         return { ok: false, errorCode: 'network', errorMessage: 'Response too large' };
       }
@@ -269,23 +316,32 @@ export function createBackgroundController({
 
 const extApi = getExtensionApi();
 if (extApi?.runtime?.onMessage?.addListener) {
-  let ttsRulePromise = null;
-  const ensureTtsRule = () => {
+  let ttsRuleQueue = Promise.resolve();
+  let ttsRuleRegistered = false;
+  const ensureTtsRule = ({ force = false } = {}) => {
     if (!extApi?.declarativeNetRequest?.updateSessionRules) return Promise.resolve();
-    if (!ttsRulePromise) {
-      ttsRulePromise = updateSessionRules(extApi, {
-        removeRuleIds: [TTS_DNR_RULE_ID],
-        addRules: [buildTtsRefererSessionRule()],
-      }).catch(() => {
-        ttsRulePromise = null;
+    if (!force && ttsRuleRegistered) return ttsRuleQueue;
+    const run = ttsRuleQueue
+      .catch(() => {})
+      .then(() => {
+        if (!force && ttsRuleRegistered) return;
+        return updateSessionRules(extApi, {
+          removeRuleIds: [TTS_DNR_RULE_ID],
+          addRules: [buildTtsRefererSessionRule()],
+        }).then(() => {
+          ttsRuleRegistered = true;
+        });
+      })
+      .catch(() => {
+        ttsRuleRegistered = false;
       });
-    }
-    return ttsRulePromise;
+    ttsRuleQueue = run;
+    return run;
   };
 
   ensureTtsRule();
-  extApi.runtime.onInstalled?.addListener?.(() => { ttsRulePromise = null; ensureTtsRule(); });
-  extApi.runtime.onStartup?.addListener?.(() => { ttsRulePromise = null; ensureTtsRule(); });
+  extApi.runtime.onInstalled?.addListener?.(() => { ensureTtsRule({ force: true }); });
+  extApi.runtime.onStartup?.addListener?.(() => { ensureTtsRule({ force: true }); });
 
   const controller = createBackgroundController({
     fetchImpl: globalThis.fetch.bind(globalThis),

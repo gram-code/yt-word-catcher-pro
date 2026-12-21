@@ -5,7 +5,7 @@
 // @name:de        YT Word Catcher Pro — Untertitel-Übersetzer
 // @name:fr        YT Word Catcher Pro — Traducteur de sous-titres
 // @namespace      https://github.com/gram-code/yt-word-catcher-pro
-// @version        12.0.2
+// @version        12.0.3
 // @description    Click or select any YouTube subtitle word to translate it. Per-pair dictionaries, flashcards, Anki export (.txt/.zip), natural TTS, 4 themes, 14 languages.
 // @description:ru Кликайте или выделяйте слова в субтитрах YouTube для перевода: словари по языковым парам, карточки, экспорт в Anki (.txt/.zip), озвучка TTS, 4 темы, 14 языков.
 // @description:es Traduce palabras y frases de subtítulos de YouTube al instante. Diccionarios por pares, tarjetas de estudio, exportación a Anki (.txt/.zip), TTS y 4 temas.
@@ -61,7 +61,16 @@
   const UI_LANGS = ['en', 'ru', 'es', 'de', 'fr'];
   const TRANS_LANGS = Object.keys(LANGUAGES);
 
-  const PROVIDER_IDS = ['google', 'edge', 'deepl', 'mymemory'];
+  const PROVIDER_META = {
+    google:   { id: 'google',   name: 'Google',   badgeKey: 'prov_google_badge', hintKey: 'prov_google_hint', needKey: false },
+    edge:     { id: 'edge',     name: 'MS Bing',  badgeKey: 'prov_edge_badge',   hintKey: 'prov_edge_hint',   needKey: false },
+    deepl:    { id: 'deepl',    name: 'DeepL',    badgeKey: 'prov_deepl_badge',  hintKey: 'prov_deepl_hint',  needKey: true },
+    mymemory: { id: 'mymemory', name: 'MyMemory', badgeKey: 'prov_mm_badge',     hintKey: 'prov_mm_hint',     needKey: false },
+  };
+  const PROVIDER_IDS = Object.keys(PROVIDER_META);
+  function getProviderMeta(id) {
+    return Object.hasOwn(PROVIDER_META, id) ? PROVIDER_META[id] : PROVIDER_META.google;
+  }
   const TTS_ENGINES = [
     { id: 'google', nameKey: 'tts_google', hintKey: 'tts_google_hint' },
     { id: 'os',     nameKey: 'tts_os',     hintKey: 'tts_os_hint' },
@@ -149,13 +158,21 @@
     'api.deepl.com': ['/v2/translate'],
   };
 
+  // Match YouTube system caption notices (anchored so real speech mentioning
+  // "auto-generated" or "click for settings" is never discarded).
   const CAPTION_JUNK = [
-    /auto-?generated/i, /созданы автоматически/i, /автоматически создан/i,
-    /click for settings/i, /нажмите для настроек/i, /haz clic para configurar/i,
-    /klicke für einstellungen/i, /cliquez pour les paramètres/i,
-    /自動生成/, /設定をクリック/,
-    /自动生成/, /自動產生/, /点击以进行设置/, /按一下即可開啟設定/,
-    /자동\s*생성/, /설정을\s*보려면\s*클릭/,
+    /^.{0,40}[(（]\s*(?:auto-?generated|generados?\s+automáticamente|automatisch\s+erzeugt|générés?\s+automatiquement|созданы\s+автоматически|автоматически\s+создан[^)）]*|自動生成|自动生成|自動產生|자동\s*생성[^)）]*)\s*[)）]$/i,
+    /^(?:captions?\s+)?auto-?generated\.?$/i,
+    /^(?:субтитры\s+)?(?:созданы\s+автоматически|автоматически\s+созданы)\.?$/i,
+    /^(?:自動生成|自动生成|自動產生|자동\s*생성됨?)$/,
+    /^click\s*(?:⚙|⚙️)?\s*for\s+settings\.?$/i,
+    /^нажмите\s*(?:⚙|⚙️)?\s*для\s+настроек\.?$/i,
+    /^haz\s+clic\s*(?:⚙|⚙️)?\s*para\s+configurar\.?$/i,
+    /^klicke\s*(?:⚙|⚙️)?\s*für\s+einstellungen\.?$/i,
+    /^cliquez\s*(?:⚙|⚙️)?\s*pour\s+les\s+paramètres\.?$/i,
+    /^設定をクリック$/,
+    /^(?:点击以进行设置|按一下即可開啟設定)$/,
+    /^설정을\s*보려면\s*클릭(?:하세요)?\.?$/,
   ];
   const isCaptionJunk = t => CAPTION_JUNK.some(re => re.test(t));
 
@@ -256,7 +273,7 @@
     tab_interface: '🎨 Appearance',
     tab_translation: '🌐 Language & Engine',
     toggle_enabled_label: 'Enable custom interactive subtitles',
-    toggle_enabled_hint: 'Turn off to restore native YouTube captions without disabling the script.',
+    toggle_enabled_hint: 'Turn off to restore native YouTube captions without disabling YT Word Catcher.',
     ui_lang_label: 'Interface Language',
     theme_label: 'Subtitle Palette',
     theme_classic: 'Classic Amber', theme_youtube: 'YouTube Native',
@@ -346,7 +363,7 @@
     btn_close: 'Закрыть', btn_save_cfg: 'Сохранить', btn_cancel: 'Отмена',
     btn_copy: '📋 Скопировать', btn_copied: 'Скопировано ✓',
     btn_dl_anki: '💾 Экспорт пары (.txt)', btn_dl_all: '📦 Скачать все словари (.zip)',
-    btn_clear_vocab: '🗑 Очистить словарь',
+    btn_clear_vocab: '🗑️ Очистить словарь',
     btn_clear_confirm: '⚠️ Подтвердить удаление?',
     btn_delete_word: 'Удалить это слово',
     btn_prev: '← Назад', btn_flip: '🔄 Перевернуть', btn_next: 'Вперёд →',
@@ -362,7 +379,7 @@
     tab_interface: '🎨 Внешний вид',
     tab_translation: '🌐 Языки и движки',
     toggle_enabled_label: 'Включить интерактивные субтитры',
-    toggle_enabled_hint: 'Отключите, чтобы вернуть нативные субтитры YouTube без выключения скрипта.',
+    toggle_enabled_hint: 'Отключите, чтобы вернуть нативные субтитры YouTube без выключения YT Word Catcher.',
     ui_lang_label: 'Язык интерфейса',
     theme_label: 'Цветовая схема субтитров',
     theme_classic: 'Классическая янтарная', theme_youtube: 'В стиле YouTube',
@@ -374,10 +391,10 @@
     study_lang_label: 'Язык видео и субтитров (изучаемый)',
     native_lang_label: 'Язык перевода (родной)',
     sec_provider: 'Приоритет движков перевода',
-    prov_order_hint: 'Используйте ▲ и ▼ для настройки очереди. При сбое скрипт автоматически перейдёт к следующему сервису.',
+    prov_order_hint: 'Используйте ▲ и ▼ для настройки очереди. При сбое автоматически используется следующий сервис.',
     prov_default: 'Основной', prov_up: 'Выше', prov_down: 'Ниже',
     tts_sec: 'Приоритет синтеза речи (TTS)',
-    tts_order_hint: 'Используйте ▲▼ для сортировки. При сетевом сбое скрипт переключится на системный голос.',
+    tts_order_hint: 'Используйте ▲▼ для сортировки. При сетевом сбое автоматически включится системный голос.',
     tts_google: 'Google Translate TTS',
     tts_google_hint: 'Естественный диктор высокой чёткости (онлайн).',
     tts_os: 'Системный синтезатор',
@@ -426,7 +443,7 @@
     card_trans_shown: '(показан перевод)', card_check_hint: '(кликните для проверки)',
     watch_moment: '▶ Смотреть фрагмент в видео ↗',
     card_subhint: 'Клавиши: Пробел — перевернуть, S — озвучить, ← / → — листать (Alt+Shift+Y — вкл/выкл)',
-    backup_warning: '⚠️ Память расширения не вечна. Регулярно делайте экспорт в Anki, чтобы случайно не потерять словарь.',
+    backup_warning: '⚠️ Локальное хранилище браузера не вечно. Регулярно делайте экспорт в Anki, чтобы случайно не потерять словарь.',
     anki_video_link: '▶ Момент в видео',
 
     corrupt_toast: '⚠️ Обнаружена резервная копия словаря. Возможно, данные были повреждены. Сделайте экспорт и проверьте резервный ключ: ',
@@ -469,7 +486,7 @@
     tab_interface: '🎨 Aspecto visual',
     tab_translation: '🌐 Idiomas y motores',
     toggle_enabled_label: 'Activar subtítulos interactivos',
-    toggle_enabled_hint: 'Desactívalo para restaurar los subtítulos nativos de YouTube sin desactivar el script.',
+    toggle_enabled_hint: 'Desactívalo para restaurar los subtítulos nativos de YouTube sin desactivar YT Word Catcher.',
     ui_lang_label: 'Idioma de la interfaz',
     theme_label: 'Paleta de subtítulos',
     theme_classic: 'Ámbar clásico', theme_youtube: 'YouTube original',
@@ -575,7 +592,7 @@
     tab_interface: '🎨 Erscheinungsbild',
     tab_translation: '🌐 Sprachen & Dienste',
     toggle_enabled_label: 'Interaktive Untertitel aktivieren',
-    toggle_enabled_hint: 'Deaktivieren, um die nativen YouTube-Untertitel wiederherzustellen, ohne das Skript abzuschalten.',
+    toggle_enabled_hint: 'Deaktivieren, um die nativen YouTube-Untertitel wiederherzustellen, ohne YT Word Catcher abzuschalten.',
     ui_lang_label: 'Benutzeroberfläche',
     theme_label: 'Untertitel-Farbschema',
     theme_classic: 'Klassisches Bernstein', theme_youtube: 'YouTube Original',
@@ -681,7 +698,7 @@
     tab_interface: '🎨 Apparence',
     tab_translation: '🌐 Langues & Moteurs',
     toggle_enabled_label: 'Activer les sous-titres interactifs',
-    toggle_enabled_hint: 'Désactivez pour restaurer les sous-titres natifs de YouTube sans désactiver le script.',
+    toggle_enabled_hint: 'Désactivez pour restaurer les sous-titres natifs de YouTube sans désactiver YT Word Catcher.',
     ui_lang_label: 'Langue de l\'interface',
     theme_label: 'Palette des sous-titres',
     theme_classic: 'Ambre classique', theme_youtube: 'Style YouTube',
@@ -844,22 +861,26 @@
           signal.addEventListener('abort', onAbort, { once: true });
         }
 
-        handle = this._transport({
-          timeout: 5000,
-          ...options,
-          // Never forward browser cookies to external translation/TTS endpoints.
-          anonymous: true,
-          onload: res => {
-            if (res.status >= 200 && res.status < 300) {
-              finish(resolve, res);
-            } else {
-              finish(reject, new HttpError('http', `HTTP ${res.status}`, res.status));
-            }
-          },
-          onerror: () => finish(reject, new HttpError('network', 'Network error')),
-          ontimeout: () => finish(reject, new HttpError('timeout', 'Request timed out')),
-          onabort: () => finish(reject, new HttpError('aborted', 'Request aborted')),
-        });
+        try {
+          handle = this._transport({
+            timeout: 5000,
+            ...options,
+            // Never forward browser cookies to external translation/TTS endpoints.
+            anonymous: true,
+            onload: res => {
+              if (res.status >= 200 && res.status < 300) {
+                finish(resolve, res);
+              } else {
+                finish(reject, new HttpError('http', `HTTP ${res.status}`, res.status));
+              }
+            },
+            onerror: () => finish(reject, new HttpError('network', 'Network error')),
+            ontimeout: () => finish(reject, new HttpError('timeout', 'Request timed out')),
+            onabort: () => finish(reject, new HttpError('aborted', 'Request aborted')),
+          });
+        } catch (err) {
+          finish(reject, new HttpError('network', err?.message || 'Network error'));
+        }
       });
     }
   }
@@ -915,6 +936,26 @@
       return [primary, ...def.filter(id => id !== primary)];
     }
     return def;
+  }
+
+  function resolveProviderOrder(cfg) {
+    const def = DEFAULT_CONFIG.providerOrder;
+    const seen = new Set();
+    const order = [];
+    const src = Array.isArray(cfg?.providerOrder) ? cfg.providerOrder : [];
+    for (const id of src) {
+      if (typeof id === 'string' && def.includes(id) && !seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    }
+    for (const id of def) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        order.push(id);
+      }
+    }
+    return order;
   }
 
   function sanitizeTtsOrder(arr) {
@@ -1066,6 +1107,19 @@
 
   // --- src/services/providers.js ---
 
+  function parseProviderJson(text, expectArray, errMsg) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(errMsg);
+    }
+    if (expectArray ? !Array.isArray(parsed) : !isPlainObject(parsed)) {
+      throw new Error(errMsg);
+    }
+    return parsed;
+  }
+
   class TranslationProvider {
     constructor(id, name, badgeKey, hintKey, needKey = false) {
       this.id = id;
@@ -1087,9 +1141,11 @@
   }
 
   class GoogleProvider extends TranslationProvider {
-    constructor(http) {
-      super('google', 'Google', 'prov_google_badge', 'prov_google_hint');
+    constructor(http, t = key => I18n.t(key)) {
+      const m = PROVIDER_META.google;
+      super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
       this.http = http;
+      this.t = t;
     }
 
     async translate(text, cfg, signal) {
@@ -1099,12 +1155,13 @@
         method: 'GET',
         url: `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&dt=bd&dt=at&dt=rm&dj=1&q=${encodeURIComponent(text)}`,
       }, signal);
-      const data = JSON.parse(res.responseText);
-      const main = (data.sentences || []).map(s => s.trans || '').join('').trim();
-      const translitSrc = (data.sentences || []).map(s => String(s.src_translit || '').trim()).filter(Boolean).join(' ');
+      const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
+      const sentences = Array.isArray(data.sentences) ? data.sentences : [];
+      const main = sentences.map(s => s?.trans || '').join('').trim();
+      const translitSrc = sentences.map(s => String(s?.src_translit || '').trim()).filter(Boolean).join(' ');
       const alts = [];
-      (data.alternative_translations || []).forEach(a => {
-        (a.alternative || []).forEach(x => {
+      (Array.isArray(data.alternative_translations) ? data.alternative_translations : []).forEach(a => {
+        (Array.isArray(a?.alternative) ? a.alternative : []).forEach(x => {
           const w = String((x && x.word) || '').trim();
           if (w) alts.push(w);
         });
@@ -1113,7 +1170,10 @@
       const altList = [...new Set(alts)].filter(w => w.toLowerCase() !== mainLc).slice(0, 5);
       return {
         main,
-        dict: (data.dict || []).slice(0, 3).map(x => ({ pos: x.pos, terms: (x.terms || []).slice(0, 5) })),
+        dict: (Array.isArray(data.dict) ? data.dict : []).slice(0, 3).map(x => ({
+          pos: x?.pos,
+          terms: (Array.isArray(x?.terms) ? x.terms : []).slice(0, 5),
+        })),
         translitSrc,
         alts: altList,
       };
@@ -1122,7 +1182,8 @@
 
   class EdgeProvider extends TranslationProvider {
     constructor(http, t) {
-      super('edge', 'MS Bing', 'prov_edge_badge', 'prov_edge_hint');
+      const m = PROVIDER_META.edge;
+      super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
       this.http = http;
       this.t = t;
       this.token = { val: '', exp: 0 };
@@ -1182,14 +1243,15 @@
           throw err;
         }
       }
-      const data = JSON.parse(res.responseText);
+      const data = parseProviderJson(res.responseText, true, this.t('err_empty'));
       return { main: (data[0]?.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
     }
   }
 
   class DeepLProvider extends TranslationProvider {
     constructor(http, t) {
-      super('deepl', 'DeepL', 'prov_deepl_badge', 'prov_deepl_hint', true);
+      const m = PROVIDER_META.deepl;
+      super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
       this.http = http;
       this.t = t;
     }
@@ -1213,14 +1275,15 @@
         useStoredDeepLKey: useStoredKey,
         data: `text=${encodeURIComponent(text)}&source_lang=${encodeURIComponent(sourceLang)}&target_lang=${encodeURIComponent(targetLang)}`,
       }, signal);
-      const data = JSON.parse(res.responseText);
+      const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
       return { main: (data.translations?.[0]?.text || '').trim(), dict: [], translitSrc: '', alts: [] };
     }
   }
 
   class MyMemoryProvider extends TranslationProvider {
     constructor(http, t) {
-      super('mymemory', 'MyMemory', 'prov_mm_badge', 'prov_mm_hint');
+      const m = PROVIDER_META.mymemory;
+      super(m.id, m.name, m.badgeKey, m.hintKey, m.needKey);
       this.http = http;
       this.t = t;
     }
@@ -1232,7 +1295,7 @@
         method: 'GET',
         url: `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sl}|${tl}`,
       }, signal);
-      const data = JSON.parse(res.responseText);
+      const data = parseProviderJson(res.responseText, false, this.t('err_empty'));
       // MyMemory may return HTTP 200 with a non-200 numeric or string responseStatus on errors.
       if (data.responseStatus !== undefined && data.responseStatus !== null && Number(data.responseStatus) !== 200) {
         throw new Error(data.responseDetails || this.t('err_empty'));
@@ -1248,7 +1311,7 @@
       this.http = httpClient;
       this.t = t;
       this.providers = {
-        google: new GoogleProvider(this.http),
+        google: new GoogleProvider(this.http, this.t),
         edge: new EdgeProvider(this.http, this.t),
         deepl: new DeepLProvider(this.http, this.t),
         mymemory: new MyMemoryProvider(this.http, this.t),
@@ -1266,23 +1329,12 @@
       }
     }
 
+    resetAllCooldowns() {
+      Object.values(this.providers).forEach(p => p.resetCooldown());
+    }
+
     resolveOrder(cfg) {
-      const seen = new Set();
-      const order = [];
-      const src = Array.isArray(cfg.providerOrder) ? cfg.providerOrder : [];
-      for (const id of src) {
-        if (Object.hasOwn(this.providers, id) && !seen.has(id)) {
-          seen.add(id);
-          order.push(id);
-        }
-      }
-      for (const id of this.defaultOrder) {
-        if (!seen.has(id)) {
-          seen.add(id);
-          order.push(id);
-        }
-      }
-      return order;
+      return resolveProviderOrder(cfg);
     }
 
     _formatError(err) {
@@ -1290,6 +1342,9 @@
         if (err.code === 'timeout') return this.t('err_timeout');
         if (err.code === 'http' && err.status) return `${this.t('err_network')} (HTTP ${err.status})`;
         return this.t('err_network');
+      }
+      if (err instanceof SyntaxError || err instanceof TypeError) {
+        return this.t('err_empty');
       }
       return (err && err.message) || this.t('err_network');
     }
@@ -1339,16 +1394,21 @@
       this.currentAudio = null;
       this.activeReqId = 0;
       this._fetchAc = null;
+      this._osDelayTimer = null;
       this._revokeTimers = new Set();
       // Pluggable strategy table keyed by engine id (matches TTS_ENGINES).
       this.engines = {
         google: (clean, lang, ctx) => this._speakGoogle(clean, lang, ctx),
-        os: (clean, lang) => Promise.resolve(this.speakOs(clean, lang)),
+        os: (clean, lang, ctx) => this._speakOsWithFallback(clean, lang, ctx),
       };
     }
 
     stop() {
       this.activeReqId++;
+      if (this._osDelayTimer) {
+        clearTimeout(this._osDelayTimer);
+        this._osDelayTimer = null;
+      }
       if (this._fetchAc) {
         this._fetchAc.abort();
         this._fetchAc = null;
@@ -1357,7 +1417,19 @@
         try { this.currentAudio.pause(); } catch {}
         this.currentAudio = null;
       }
-      try { speechSynthesis.cancel(); } catch {}
+      let cancelledOs = false;
+      try {
+        if (typeof speechSynthesis !== 'undefined') {
+          const active = speechSynthesis.speaking === undefined
+            ? true
+            : Boolean(speechSynthesis.speaking || speechSynthesis.pending);
+          if (active) {
+            speechSynthesis.cancel();
+            cancelledOs = Boolean(speechSynthesis.speaking || speechSynthesis.pending);
+          }
+        }
+      } catch {}
+      return cancelledOs;
     }
 
     clearCache() {
@@ -1399,10 +1471,47 @@
       }
     }
 
+    async _speakOsWithFallback(clean, lang, { key, reqId, signal, cancelledOs, remainingIds }) {
+      // Avoid Chromium's synchronous cancel() + speak() utterance drop bug when
+      // an active OS utterance was just cancelled.
+      if (cancelledOs) {
+        await new Promise(resolve => {
+          this._osDelayTimer = setTimeout(() => {
+            this._osDelayTimer = null;
+            resolve();
+          }, 25);
+        });
+        if (reqId !== this.activeReqId) return true;
+      }
+
+      const triggerFallback = () => {
+        if (reqId !== this.activeReqId || !remainingIds.length) return;
+        const fbAc = new AbortController();
+        this._fetchAc = fbAc;
+        (async () => {
+          try {
+            for (const nextId of remainingIds) {
+              if (reqId !== this.activeReqId) return;
+              const nextEngine = Object.hasOwn(this.engines, nextId) ? this.engines[nextId] : null;
+              if (!nextEngine) continue;
+              const ok = await nextEngine(clean, lang, {
+                key, reqId, signal: fbAc.signal, cancelledOs: false, remainingIds: [],
+              });
+              if (ok || reqId !== this.activeReqId) return;
+            }
+          } finally {
+            if (this._fetchAc === fbAc) this._fetchAc = null;
+          }
+        })().catch(() => {});
+      };
+
+      return this.speakOs(clean, lang, { onAsyncError: triggerFallback });
+    }
+
     async speak(text, lang, order) {
       const clean = String(text || '').trim();
       if (!clean) return;
-      this.stop();
+      const cancelledOs = this.stop();
       const key = `${lang}|${clean}`;
       const seq = Array.isArray(order) && order.length ? order : TTS_ENGINE_IDS;
       const reqId = ++this.activeReqId;
@@ -1410,11 +1519,18 @@
       this._fetchAc = ac;
 
       try {
-        for (const id of seq) {
+        for (let i = 0; i < seq.length; i++) {
+          const id = seq[i];
           if (reqId !== this.activeReqId) return;
           const engine = Object.hasOwn(this.engines, id) ? this.engines[id] : null;
           if (!engine) continue;
-          const ok = await engine(clean, lang, { key, reqId, signal: ac.signal });
+          const ok = await engine(clean, lang, {
+            key,
+            reqId,
+            signal: ac.signal,
+            cancelledOs,
+            remainingIds: seq.slice(i + 1),
+          });
           if (ok || reqId !== this.activeReqId) return;
         }
         if (reqId === this.activeReqId && !seq.includes('os')) {
@@ -1480,7 +1596,7 @@
       });
     }
 
-    speakOs(text, lang) {
+    speakOs(text, lang, { onAsyncError = null } = {}) {
       try {
         if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
           return false;
@@ -1488,6 +1604,18 @@
         const u = new SpeechSynthesisUtterance(text);
         const data = Object.hasOwn(LANGUAGES, lang) ? LANGUAGES[lang] : null;
         u.lang = data ? data.tts : lang;
+        if (typeof onAsyncError === 'function') {
+          let started = false;
+          let errored = false;
+          u.onstart = () => { started = true; };
+          u.onerror = ev => {
+            if (started || errored) return;
+            const code = ev?.error || '';
+            if (code === 'canceled' || code === 'interrupted') return;
+            errored = true;
+            onAsyncError();
+          };
+        }
         speechSynthesis.speak(u);
         return true;
       } catch (e) {
@@ -1506,7 +1634,7 @@
     'm.youtube.com',
   ]);
 
-  const CJK_GAP_RE = /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])\s+([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/gu;
+  const CJK_GAP_RE = /([\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\u3001-\u303F\uFF01-\uFF60])\s+([\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\u3001-\u303F\uFF01-\uFF60])/gu;
   const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
   const HAS_WORD_CHAR_RE = /\p{L}|\p{N}/u;
 
@@ -1856,24 +1984,28 @@
     static _themeBlock(sel) {
       return `
   ${sel('classic')} {
+    color-scheme: dark;
     --ywc-bg: rgba(24,24,27,.96); --ywc-panel:#27272a; --ywc-panel-h:#3f3f46; --ywc-fg:#f4f4f5; --ywc-mut:#a1a1aa;
     --ywc-acc:#ffd600; --ywc-acc-fg:#000; --ywc-brd:#3f3f46; --ywc-hov-bg:rgba(255,214,0,.25);
-    --ywc-sel-bg:rgba(255,214,0,.35); --ywc-err:#f87171; --ywc-ok:#4ade80; --ywc-sub-shadow: rgba(0,0,0,.5);
+    --ywc-sel-bg:rgba(255,214,0,.35); --ywc-err:#f87171; --ywc-err-fg:#000; --ywc-ok:#4ade80; --ywc-sub-shadow: rgba(0,0,0,.5);
   }
   ${sel('youtube')} {
+    color-scheme: dark;
     --ywc-bg: rgba(15,15,15,.95); --ywc-panel:#212121; --ywc-panel-h:#3d3d3d; --ywc-fg:#f1f1f1; --ywc-mut:#aaa;
     --ywc-acc:#fff; --ywc-acc-fg:#0f0f0f; --ywc-brd:#303030; --ywc-hov-bg:rgba(255,255,255,.15);
-    --ywc-sel-bg:rgba(255,255,255,.24); --ywc-err:#ff8f8f; --ywc-ok:#7fd67f; --ywc-sub-shadow: rgba(0,0,0,.6);
+    --ywc-sel-bg:rgba(255,255,255,.24); --ywc-err:#ff8f8f; --ywc-err-fg:#000; --ywc-ok:#7fd67f; --ywc-sub-shadow: rgba(0,0,0,.6);
   }
   ${sel('light')} {
+    color-scheme: light;
     --ywc-bg: rgba(255,255,255,.97); --ywc-panel:#f2f2f2; --ywc-panel-h:#e5e5e5; --ywc-fg:#0f0f0f; --ywc-mut:#606060;
     --ywc-acc:#065fd4; --ywc-acc-fg:#fff; --ywc-brd:#e0e0e0; --ywc-hov-bg:rgba(6,95,212,.12);
-    --ywc-sel-bg:rgba(6,95,212,.18); --ywc-err:#c62828; --ywc-ok:#2e7d32; --ywc-sub-shadow: rgba(0,0,0,.25);
+    --ywc-sel-bg:rgba(6,95,212,.18); --ywc-err:#c62828; --ywc-err-fg:#fff; --ywc-ok:#2e7d32; --ywc-sub-shadow: rgba(0,0,0,.25);
   }
   ${sel('midnight')} {
+    color-scheme: dark;
     --ywc-bg: rgba(0,0,0,.92); --ywc-panel:#101010; --ywc-panel-h:#1f1f1f; --ywc-fg:#eaeaea; --ywc-mut:#8a8a8a;
     --ywc-acc:#00e5a0; --ywc-acc-fg:#000; --ywc-brd:#242424; --ywc-hov-bg:rgba(0,229,160,.2);
-    --ywc-sel-bg:rgba(0,229,160,.28); --ywc-err:#ff7070; --ywc-ok:#5df5a2; --ywc-sub-shadow: rgba(0,0,0,.7);
+    --ywc-sel-bg:rgba(0,229,160,.28); --ywc-err:#ff7070; --ywc-err-fg:#000; --ywc-ok:#5df5a2; --ywc-sub-shadow: rgba(0,0,0,.7);
   }`;
     }
 
@@ -1882,7 +2014,7 @@
   ${this._themeBlock(name => `[data-ywc-theme="${name}"]`)}
   .ywc-on .ytp-caption-window-container { opacity: 0 !important; pointer-events: none !important; }
   .ywc-sub-container {
-    position: absolute; left: 50%; transform: translateX(-50%); max-width: 90%; z-index: 2147483000;
+    position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; z-index: 2147483000;
     display: none; text-align: center; user-select: text; -webkit-user-select: text; pointer-events: auto; cursor: text;
   }
   .ywc-sub-box {
@@ -1906,8 +2038,11 @@
   .ywc-pop .ywc-head { display: flex; align-items: center; gap: 6px; }
   .ywc-pop .ywc-src { flex: 1; font-weight: 600; color: var(--ywc-acc); font-size: 16px; word-break: break-word; }
   .ywc-pop .ywc-read { font-size: 13px; color: var(--ywc-mut); margin: -2px 0 6px; }
-  .ywc-pop .ywc-tr { font-size: 18px; font-weight: 500; margin: 8px 0 6px; color: var(--ywc-fg); cursor: pointer; transition: color .15s ease; }
+  .ywc-pop .ywc-tr { font-size: 18px; font-weight: 500; margin: 8px 0 6px; color: var(--ywc-fg); cursor: pointer; transition: color .15s ease; border-radius: 4px; }
   .ywc-pop .ywc-tr:hover { color: var(--ywc-acc); }
+  .ywc-pop .ywc-tr.ywc-tr-static { cursor: default; }
+  .ywc-pop .ywc-tr.ywc-tr-static:hover { color: var(--ywc-fg); }
+  .ywc-pop .ywc-tr:focus-visible, .ywc-pop .ywc-btn:focus-visible { outline: 2px solid var(--ywc-acc); outline-offset: 2px; }
   .ywc-pop .ywc-btn {
     background: var(--ywc-panel); color: var(--ywc-fg); border: 1px solid var(--ywc-brd); border-radius: 6px; min-width: 32px;
     height: 32px; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center;
@@ -1938,7 +2073,7 @@
   *, *::before, *::after { box-sizing: border-box; }
   ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
   .ywc-overlay {
-    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    position: fixed; inset: 0;
     z-index: 2147483640; background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(5px);
     display: flex; align-items: center; justify-content: center; overscroll-behavior: contain;
   }
@@ -1959,7 +2094,7 @@
   .ywc-btn:hover { background: var(--ywc-panel-h); }
   .ywc-btn:disabled { opacity: .45; cursor: default; }
   .ywc-btn.ywc-act { background: var(--ywc-acc); color: var(--ywc-acc-fg); border-color: var(--ywc-acc); font-weight: 700; }
-  .ywc-btn.ywc-btn-danger { background: var(--ywc-err); color: #000; border-color: var(--ywc-err); font-weight: 700; }
+  .ywc-btn.ywc-btn-danger { background: var(--ywc-err); color: var(--ywc-err-fg); border-color: var(--ywc-err); font-weight: 700; }
   .ywc-btn.ywc-btn-danger-ghost { color: var(--ywc-err); }
   .ywc-btn.ywc-btn-danger-ghost:hover { border-color: var(--ywc-err); }
   .ywc-btn-hdr-settings {
@@ -1986,7 +2121,11 @@
   .ywc-section > .ywc-label:first-child { margin-top: 0; }
   .ywc-desc { font-size: 12px; color: var(--ywc-mut); margin-bottom: 8px; }
   .ywc-input, .ywc-select { width: 100%; background: var(--ywc-panel); color: var(--ywc-fg); border: 1px solid var(--ywc-brd); border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit; }
-  .ywc-input:focus, .ywc-select:focus { outline: none; border-color: var(--ywc-acc); }
+  .ywc-input:focus, .ywc-select:focus { border-color: var(--ywc-acc); }
+  .ywc-input:focus:not(:focus-visible), .ywc-select:focus:not(:focus-visible) { outline: none; }
+  .ywc-btn:focus-visible, .ywc-mini:focus-visible, .ywc-tab:focus-visible, .ywc-settings-tab:focus-visible, .ywc-pair-pill:focus-visible, .ywc-card-box:focus-visible, .ywc-link:focus-visible, .ywc-input:focus-visible, .ywc-select:focus-visible, .ywc-range:focus-visible, .ywc-toggle-input:focus-visible {
+    outline: 2px solid var(--ywc-acc); outline-offset: 2px;
+  }
   .ywc-narrow { max-width: 280px; }
   .ywc-typography-row { display: flex; gap: 8px; align-items: center; width: 100%; }
   .ywc-typography-row .ywc-font-family { flex: 1 1 auto; min-width: 0; }
@@ -2098,7 +2237,7 @@
   ${this._themeBlock(name => `:host([data-ywc-theme="${name}"])`)}
   .ywc-toast {
     position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-    max-width: min(90vw, 600px); background: #7c2d12; color: #fff;
+    width: max-content; max-width: min(90vw, 600px); background: #7c2d12; color: #fff;
     padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.4;
     z-index: 2147483647; box-shadow: 0 4px 20px rgba(0,0,0,.5);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -2181,6 +2320,8 @@
       this.modal.addEventListener('keydown', e => {
         if (e.key !== 'Escape') e.stopPropagation();
       });
+      this.modal.addEventListener('keyup', e => e.stopPropagation());
+      this.modal.addEventListener('keypress', e => e.stopPropagation());
 
       window.addEventListener('keydown', this.keyHandler, true);
       this.onNavigateHandler = () => this.close({ handoff: false, resumeVideo: false });
@@ -2308,8 +2449,16 @@
       this._hasStoredSentinel = this.draftConfig.deeplKey === DEEPL_STORED_SENTINEL;
       this._deeplRawInput = this._hasStoredSentinel ? '' : (this.draftConfig.deeplKey || '');
       this._deeplErrorEl = null;
+      this._chkEnabled = null;
       this._saved = false;
       this.render();
+    }
+
+    syncExternalEnabled(enabled) {
+      this.draftConfig.enabled = Boolean(enabled);
+      if (this._chkEnabled) {
+        this._chkEnabled.checked = this.draftConfig.enabled;
+      }
     }
 
     render() {
@@ -2328,21 +2477,45 @@
           const isActive = def.id === activeId;
           tabButtons[def.id].classList.toggle('active', isActive);
           tabButtons[def.id].setAttribute('aria-selected', isActive ? 'true' : 'false');
+          tabButtons[def.id].tabIndex = isActive ? 0 : -1;
           contents[def.id].classList.toggle('active', isActive);
         });
       };
       tabDefs.forEach((def, i) => {
+        const tabId = `ywc-settings-tab-${def.id}`;
+        const panelId = `ywc-settings-panel-${def.id}`;
         const btn = DOM.el('button', `ywc-settings-tab ${i === 0 ? 'active' : ''}`, def.label);
         btn.type = 'button';
+        btn.id = tabId;
+        btn.tabIndex = i === 0 ? 0 : -1;
         btn.setAttribute('role', 'tab');
         btn.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+        btn.setAttribute('aria-controls', panelId);
         const content = DOM.el('div', `ywc-settings-content ${i === 0 ? 'active' : ''}`);
+        content.id = panelId;
         content.setAttribute('role', 'tabpanel');
+        content.setAttribute('aria-labelledby', tabId);
         btn.onclick = () => activateSettingsTab(def.id);
+        btn.addEventListener('keydown', e => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+          e.preventDefault();
+          const nextIdx = e.key === 'Home' ? 0
+            : e.key === 'End' ? tabDefs.length - 1
+            : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabDefs.length) % tabDefs.length;
+          const nextId = tabDefs[nextIdx].id;
+          activateSettingsTab(nextId);
+          tabButtons[nextId].focus();
+        });
         tabs.appendChild(btn);
         tabButtons[def.id] = btn;
         contents[def.id] = content;
       });
+
+      const makeLabel = (text, forId = '') => {
+        const lbl = DOM.el('label', 'ywc-label', text);
+        if (forId) lbl.htmlFor = forId;
+        return lbl;
+      };
 
       const secUi = DOM.el('div', 'ywc-section');
 
@@ -2350,6 +2523,7 @@
       const chkEnabled = DOM.el('input', 'ywc-toggle-input');
       chkEnabled.type = 'checkbox';
       chkEnabled.checked = Boolean(cfg.enabled);
+      this._chkEnabled = chkEnabled;
       chkEnabled.onchange = () => {
         cfg.enabled = chkEnabled.checked;
         this.opts.onPreviewEnabled?.(cfg.enabled);
@@ -2362,8 +2536,9 @@
       toggleRow.append(chkEnabled, toggleText);
       secUi.appendChild(toggleRow);
 
-      secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('ui_lang_label')));
+      secUi.appendChild(makeLabel(I18n.t('ui_lang_label'), 'ywc-set-ui-lang'));
       const sLang = DOM.el('select', 'ywc-select ywc-narrow');
+      sLang.id = 'ywc-set-ui-lang';
       UI_LANGS.forEach(code => {
         const o = DOM.el('option', null, LANGUAGES[code].native);
         o.value = code;
@@ -2373,8 +2548,9 @@
       sLang.onchange = () => { cfg.uiLang = sLang.value; };
       secUi.appendChild(sLang);
 
-      secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('theme_label')));
+      secUi.appendChild(makeLabel(I18n.t('theme_label'), 'ywc-set-theme'));
       const sTheme = DOM.el('select', 'ywc-select ywc-narrow');
+      sTheme.id = 'ywc-set-theme';
       Object.keys(THEMES).forEach(id => {
         const o = DOM.el('option', null, I18n.t(THEMES[id].nameKey));
         o.value = id;
@@ -2389,10 +2565,12 @@
       };
       secUi.appendChild(sTheme);
 
-      secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('typography_label')));
+      secUi.appendChild(makeLabel(I18n.t('typography_label'), 'ywc-set-font'));
       const typoRow = DOM.el('div', 'ywc-typography-row');
 
       const sFont = DOM.el('select', 'ywc-select ywc-font-family');
+      sFont.id = 'ywc-set-font';
+      sFont.setAttribute('aria-label', I18n.t('typography_label'));
       FONT_PRESETS.forEach(f => {
         const o = DOM.el('option', null, I18n.t(f.nameKey));
         o.value = f.id;
@@ -2402,6 +2580,8 @@
       sFont.onchange = () => { cfg.fontFamily = sFont.value; this.opts.onPreviewOverlay?.(cfg); };
 
       const sSize = DOM.el('select', 'ywc-select ywc-font-size');
+      sSize.id = 'ywc-set-size';
+      sSize.setAttribute('aria-label', I18n.t('typography_label'));
       const sizes = [14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 42, 48, 60];
       const nearest = sizes.reduce((a, b) => Math.abs(b - cfg.fontSize) < Math.abs(a - cfg.fontSize) ? b : a);
       sizes.forEach(v => {
@@ -2415,9 +2595,10 @@
       typoRow.append(sFont, sSize);
       secUi.appendChild(typoRow);
 
-      secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('bg_opacity_label')));
+      secUi.appendChild(makeLabel(I18n.t('bg_opacity_label'), 'ywc-set-opacity'));
       const opacityRow = DOM.el('div', 'ywc-range-row');
       const rOpacity = DOM.el('input', 'ywc-range');
+      rOpacity.id = 'ywc-set-opacity';
       rOpacity.type = 'range'; rOpacity.min = '0'; rOpacity.max = '100'; rOpacity.step = '5';
       rOpacity.value = String(cfg.bgOpacity);
       const vOpacity = DOM.el('span', 'ywc-range-val', `${cfg.bgOpacity}%`);
@@ -2429,9 +2610,10 @@
       opacityRow.append(rOpacity, vOpacity);
       secUi.appendChild(opacityRow);
 
-      secUi.appendChild(DOM.el('label', 'ywc-label', I18n.t('bottom_offset_label')));
+      secUi.appendChild(makeLabel(I18n.t('bottom_offset_label'), 'ywc-set-offset'));
       const offsetRow = DOM.el('div', 'ywc-range-row');
       const rOffset = DOM.el('input', 'ywc-range');
+      rOffset.id = 'ywc-set-offset';
       rOffset.type = 'range'; rOffset.min = '0'; rOffset.max = '400'; rOffset.step = '5';
       rOffset.value = String(cfg.bottomOffset);
       const vOffset = DOM.el('span', 'ywc-range-val', `${cfg.bottomOffset}px`);
@@ -2449,8 +2631,9 @@
       const langGrid = DOM.el('div', 'ywc-lang-grid');
 
       const studyWrap = DOM.el('div');
-      studyWrap.appendChild(DOM.el('label', 'ywc-label', I18n.t('study_lang_label')));
+      studyWrap.appendChild(makeLabel(I18n.t('study_lang_label'), 'ywc-set-study'));
       const studySelect = DOM.el('select', 'ywc-select');
+      studySelect.id = 'ywc-set-study';
       TRANS_LANGS.forEach(code => {
         const o = DOM.el('option', null, LANGUAGES[code].native);
         o.value = code;
@@ -2460,8 +2643,9 @@
       studyWrap.appendChild(studySelect);
 
       const nativeWrap = DOM.el('div');
-      nativeWrap.appendChild(DOM.el('label', 'ywc-label', I18n.t('native_lang_label')));
+      nativeWrap.appendChild(makeLabel(I18n.t('native_lang_label'), 'ywc-set-native'));
       const nativeSelect = DOM.el('select', 'ywc-select');
+      nativeSelect.id = 'ywc-set-native';
       TRANS_LANGS.forEach(code => {
         const o = DOM.el('option', null, LANGUAGES[code].native);
         o.value = code;
@@ -2470,21 +2654,24 @@
       });
       nativeWrap.appendChild(nativeSelect);
 
-      const syncLanguages = changedSource => {
+      studySelect.onchange = () => {
+        const prevStudy = cfg.studyLang;
+        cfg.studyLang = studySelect.value;
         if (cfg.studyLang === cfg.nativeLang) {
-          const fallback = cfg.studyLang === 'en' ? 'es' : 'en';
-          if (changedSource === 'study') {
-            cfg.nativeLang = fallback;
-            nativeSelect.value = fallback;
-          } else {
-            cfg.studyLang = fallback;
-            studySelect.value = fallback;
-          }
+          const swapped = prevStudy !== cfg.studyLang ? prevStudy : (cfg.studyLang === 'en' ? 'es' : 'en');
+          cfg.nativeLang = swapped;
+          nativeSelect.value = swapped;
         }
       };
-
-      studySelect.onchange = () => { cfg.studyLang = studySelect.value; syncLanguages('study'); };
-      nativeSelect.onchange = () => { cfg.nativeLang = nativeSelect.value; syncLanguages('native'); };
+      nativeSelect.onchange = () => {
+        const prevNative = cfg.nativeLang;
+        cfg.nativeLang = nativeSelect.value;
+        if (cfg.studyLang === cfg.nativeLang) {
+          const swapped = prevNative !== cfg.nativeLang ? prevNative : (cfg.nativeLang === 'en' ? 'es' : 'en');
+          cfg.studyLang = swapped;
+          studySelect.value = swapped;
+        }
+      };
 
       langGrid.append(studyWrap, nativeWrap);
       secLangs.appendChild(langGrid);
@@ -2516,7 +2703,7 @@
 
       const swapIn = (arr, i, j) => { [arr[i], arr[j]] = [arr[j], arr[i]]; };
 
-      secLangs.appendChild(DOM.el('label', 'ywc-label', I18n.t('sec_provider')));
+      secLangs.appendChild(DOM.el('div', 'ywc-label', I18n.t('sec_provider')));
       secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('prov_order_hint')));
       const providerListWrap = DOM.el('div');
       secLangs.appendChild(providerListWrap);
@@ -2556,9 +2743,11 @@
             const deeplBox = DOM.el('div', 'ywc-deepl-box');
             const inputRow = DOM.el('div', 'ywc-deepl-input-row');
             const inpKey = DOM.el('input', 'ywc-input');
+            inpKey.id = 'ywc-set-deepl-key';
             inpKey.type = 'password';
             inpKey.autocomplete = 'off';
             inpKey.spellcheck = false;
+            inpKey.setAttribute('aria-label', 'DeepL API Key');
             inpKey.placeholder = this._hasStoredSentinel
               ? I18n.t('deepl_saved_placeholder')
               : 'DeepL API Key (xxxxxxxx-xxxx:fx)';
@@ -2627,7 +2816,7 @@
       };
       renderProviders();
 
-      secLangs.appendChild(DOM.el('label', 'ywc-label', I18n.t('tts_sec')));
+      secLangs.appendChild(DOM.el('div', 'ywc-label', I18n.t('tts_sec')));
       secLangs.appendChild(DOM.el('div', 'ywc-desc', I18n.t('tts_order_hint')));
       const ttsListWrap = DOM.el('div');
       secLangs.appendChild(ttsListWrap);
@@ -2823,6 +3012,19 @@
       this.ac = new AbortController();
       const { signal } = this.ac;
 
+      this.overlay.container.addEventListener('dragstart', e => {
+        e.preventDefault?.();
+        this._downCoords = null;
+      }, { signal });
+
+      window.addEventListener('dragend', () => {
+        this._downCoords = null;
+      }, { signal });
+
+      window.addEventListener('blur', () => {
+        this._downCoords = null;
+      }, { signal });
+
       this.overlay.container.addEventListener('mousedown', e => {
         if (e.button !== undefined && e.button !== 0) return;
         this._downCoords = { x: e.clientX, y: e.clientY };
@@ -2836,6 +3038,17 @@
         this.onFreeze(true);
       }, { passive: true, signal });
 
+      this.overlay.container.addEventListener('touchend', e => {
+        if (!this.isFrozen() || this.isModalOpen()) return;
+        const touch = e?.changedTouches && e.changedTouches[0];
+        if (!touch || typeof document.elementFromPoint !== 'function') return;
+        const endEl = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (endEl && !this.overlay.box.contains(endEl)) {
+          this.overlay.clearHighlight();
+          this.onUnfreeze(true);
+        }
+      }, { passive: true, signal });
+
       this.overlay.container.addEventListener('touchcancel', () => {
         if (this.isFrozen() && !this.isModalOpen()) {
           this.overlay.clearHighlight();
@@ -2843,18 +3056,21 @@
         }
       }, { passive: true, signal });
 
-      document.addEventListener('selectionchange', () => {
+      const scheduleHighlightSync = () => {
         if (!this.isFrozen() || this._hlRaf) return;
         this._hlRaf = requestAnimationFrame(() => {
           this._hlRaf = 0;
           this.overlay.highlightSelection(window.getSelection());
         });
-      }, { signal });
+      };
+
+      document.addEventListener('selectionchange', scheduleHighlightSync, { signal });
+      window.addEventListener('resize', scheduleHighlightSync, { signal });
+      document.addEventListener('fullscreenchange', scheduleHighlightSync, { signal });
 
       window.addEventListener('mouseup', e => {
         if (!this._downCoords) return;
         if (e.button !== undefined && e.button !== 0) return;
-        const dist = Math.hypot(e.clientX - this._downCoords.x, e.clientY - this._downCoords.y);
         this._downCoords = null;
         const sel = window.getSelection();
         const snapped = DOM.snapSelectionToTokens(this.overlay.box, sel);
@@ -2875,7 +3091,7 @@
         this.overlay.highlightSelection(sel);
         const selText = sel ? sel.toString().trim() : '';
         // Trigger lookup for drags, double-clicks, AND jittery 1-5px clicks that snapped onto a valid word token.
-        if (selText.length > 0 && DOM.hasWordChar(selText) && (dist > 5 || e.detail >= 2 || !sel.isCollapsed)) {
+        if (selText.length > 0 && DOM.hasWordChar(selText)) {
           if (this.overlay.container.contains(sel.anchorNode) || this.overlay.container.contains(sel.focusNode)) {
             this._lastSelTime = Date.now();
             this.onLookup(selText);
@@ -3010,20 +3226,22 @@
     }
 
     initUI() {
+      this.node.setAttribute('role', 'region');
       const head = DOM.el('div', 'ywc-head');
       this.srcEl = DOM.el('div', 'ywc-src');
       this.btnSpeak = DOM.el('button', 'ywc-btn', '🔊');
       this.btnSpeak.type = 'button';
       this.btnSave = DOM.el('button', 'ywc-btn', '⭐');
       this.btnSave.type = 'button';
+      this.btnSave.setAttribute('aria-pressed', 'false');
       this.btnClose = DOM.el('button', 'ywc-btn', '❌');
       this.btnClose.type = 'button';
       head.append(this.srcEl, this.btnSpeak, this.btnSave, this.btnClose);
 
       this.readEl = DOM.el('div', 'ywc-read');
-      this.trEl = DOM.el('div', 'ywc-tr');
-      this.trEl.tabIndex = 0;
-      this.trEl.setAttribute('role', 'button');
+      this.trEl = DOM.el('div', 'ywc-tr ywc-tr-static');
+      this.trEl.tabIndex = -1;
+      this.trEl.setAttribute('aria-live', 'polite');
       this.altEl = DOM.el('div', 'ywc-dict-row');
       this.dictEl = DOM.el('div', 'ywc-dict');
       const foot = DOM.el('div', 'ywc-foot');
@@ -3098,13 +3316,27 @@
     }
 
     updateLocalization() {
+      this.node.setAttribute('aria-label', I18n.t('pop_service'));
       this.btnSpeak.title = I18n.t('btn_speak');
       this.btnSpeak.setAttribute('aria-label', I18n.t('btn_speak'));
       this.btnSave.title = I18n.t('btn_save');
       this.btnSave.setAttribute('aria-label', I18n.t('btn_save'));
       this.btnClose.title = I18n.t('btn_close');
       this.btnClose.setAttribute('aria-label', I18n.t('btn_close'));
-      this.trEl.title = I18n.t('pop_copy_hint');
+      this.trEl.title = this.currentTranslationText ? I18n.t('pop_copy_hint') : '';
+    }
+
+    _setTranslationCopyable(copyable) {
+      this.trEl.classList.toggle('ywc-tr-static', !copyable);
+      if (copyable) {
+        this.trEl.tabIndex = 0;
+        this.trEl.setAttribute('role', 'button');
+        this.trEl.title = I18n.t('pop_copy_hint');
+      } else {
+        this.trEl.tabIndex = -1;
+        if (typeof this.trEl.removeAttribute === 'function') this.trEl.removeAttribute('role');
+        this.trEl.title = '';
+      }
     }
 
     resetCopyState() {
@@ -3117,6 +3349,7 @@
     showLoading(text) {
       this.resetCopyState();
       this.currentTranslationText = '';
+      this._setTranslationCopyable(false);
       this.srcEl.textContent = text;
       this.readEl.style.display = 'none';
       this.altEl.style.display = 'none';
@@ -3135,6 +3368,7 @@
     showResult(text, res) {
       this.resetCopyState();
       this.currentTranslationText = res.main;
+      this._setTranslationCopyable(Boolean(res.main));
       this.srcEl.textContent = text;
       this.trEl.textContent = res.main;
       this.badgeEl.textContent = `${I18n.t('pop_service')}: ${res.providerName}`;
@@ -3174,6 +3408,7 @@
     showError(text, message) {
       this.resetCopyState();
       this.currentTranslationText = '';
+      this._setTranslationCopyable(false);
       this.srcEl.textContent = text;
       this.readEl.style.display = 'none';
       this.altEl.style.display = 'none';
@@ -3192,6 +3427,7 @@
     updateSaveButton(isSaved) {
       this.btnSave.textContent = '⭐';
       this.btnSave.classList.toggle('ywc-dim', !isSaved);
+      this.btnSave.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
     }
 
     close() { this.resetCopyState(); this.node.classList.remove('ywc-open'); }
@@ -3380,6 +3616,7 @@
       this._rebuildFlashcardPanel = null;
       this._cardsDirty = false;
       this._cardsEmpty = true;
+      this._listDirty = false;
       this._exportDirty = false;
       this._currentCardKey = '';
       this._currentCardFlipped = false;
@@ -3424,10 +3661,15 @@
         ? this.wordsMap[pair].filter(x => isValidWord(x)).length : 0;
       const pill = DOM.el('button', `ywc-pair-pill ${pair === this.pair ? 'active' : ''}`, `${this.pairLabel(pair)} (${count})`);
       pill.type = 'button';
+      pill.setAttribute('aria-pressed', pair === this.pair ? 'true' : 'false');
       this.pairPills.set(pair, pill);
       pill.onclick = () => {
-        this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => el.classList.remove('active'));
+        this.pairBar.querySelectorAll('.ywc-pair-pill').forEach(el => {
+          el.classList.remove('active');
+          el.setAttribute('aria-pressed', 'false');
+        });
         pill.classList.add('active');
+        pill.setAttribute('aria-pressed', 'true');
         this.switchPair(pair);
       };
       if (this.pairBar) this.pairBar.appendChild(pill);
@@ -3459,7 +3701,12 @@
           this._rebuildFlashcardPanel();
         }
       }
-      if (this._renderListItems) this._renderListItems();
+      if (this._activeTab === 'list' && this._renderListItems) {
+        this._renderListItems();
+        this._listDirty = false;
+      } else {
+        this._listDirty = true;
+      }
       this.refreshExportContent();
     }
 
@@ -3528,14 +3775,18 @@
       this.contentWrap = DOM.el('div');
       const tabs = DOM.el('div', 'ywc-tabs');
       tabs.setAttribute('role', 'tablist');
+      const tabOrder = ['cards', 'list', 'export'];
       const tabBtns = {
         cards: DOM.el('button', 'ywc-tab', I18n.t('tab_cards')),
         list: DOM.el('button', 'ywc-tab', I18n.t('tab_list')),
         export: DOM.el('button', 'ywc-tab', I18n.t('tab_export')),
       };
-      Object.values(tabBtns).forEach(b => {
+      tabOrder.forEach(name => {
+        const b = tabBtns[name];
         b.type = 'button';
+        b.id = `ywc-vocab-tab-${name}`;
         b.setAttribute('role', 'tab');
+        b.setAttribute('aria-controls', `ywc-vocab-panel-${name}`);
       });
       tabs.append(tabBtns.cards, tabBtns.list, tabBtns.export);
 
@@ -3544,7 +3795,12 @@
         list: this.createListTab(),
         export: this.createExportTab(),
       };
-      Object.values(panels).forEach(p => p.setAttribute('role', 'tabpanel'));
+      tabOrder.forEach(name => {
+        const p = panels[name];
+        p.id = `ywc-vocab-panel-${name}`;
+        p.setAttribute('role', 'tabpanel');
+        p.setAttribute('aria-labelledby', `ywc-vocab-tab-${name}`);
+      });
       this._cardsDirty = false;
 
       this._rebuildFlashcardPanel = () => {
@@ -3554,7 +3810,9 @@
         }
         const oldPanel = panels.cards;
         const nextPanel = this.createFlashcardTab();
+        nextPanel.id = 'ywc-vocab-panel-cards';
         nextPanel.setAttribute('role', 'tabpanel');
+        nextPanel.setAttribute('aria-labelledby', 'ywc-vocab-tab-cards');
         nextPanel.classList.toggle('active', this._activeTab === 'cards');
         if (oldPanel && oldPanel.parentNode === this.contentWrap) {
           this.contentWrap.insertBefore(nextPanel, oldPanel);
@@ -3576,21 +3834,36 @@
         if (name === 'export' && this._exportDirty) {
           this.refreshExportContent(true);
         }
+        if (name === 'list' && this._listDirty && this._renderListItems) {
+          this._renderListItems();
+          this._listDirty = false;
+        }
         Object.entries(tabBtns).forEach(([k, b]) => {
-          b.classList.toggle('active', k === name);
-          b.setAttribute('aria-selected', k === name ? 'true' : 'false');
+          const isActive = k === name;
+          b.classList.toggle('active', isActive);
+          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          b.tabIndex = isActive ? 0 : -1;
         });
         Object.entries(panels).forEach(([k, p]) => p.classList.toggle('active', k === name));
         if (this.cardKeyHandler) {
           window.removeEventListener('keydown', this.cardKeyHandler, true);
           if (name === 'cards') window.addEventListener('keydown', this.cardKeyHandler, true);
         }
-        if (name === 'list' && this._renderListItems) this._renderListItems();
       };
 
-      tabBtns.cards.onclick = () => activateTab('cards');
-      tabBtns.list.onclick = () => activateTab('list');
-      tabBtns.export.onclick = () => activateTab('export');
+      tabOrder.forEach((name, i) => {
+        tabBtns[name].onclick = () => activateTab(name);
+        tabBtns[name].addEventListener('keydown', e => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+          e.preventDefault();
+          const nextIdx = e.key === 'Home' ? 0
+            : e.key === 'End' ? tabOrder.length - 1
+            : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabOrder.length) % tabOrder.length;
+          const nextName = tabOrder[nextIdx];
+          activateTab(nextName);
+          tabBtns[nextName].focus();
+        });
+      });
 
       activateTab(this._activeTab || 'cards');
       this.contentWrap.append(tabs, panels.cards, panels.list, panels.export);
@@ -3626,6 +3899,7 @@
       const cardBox = DOM.el('div', 'ywc-card-box');
       cardBox.tabIndex = 0;
       cardBox.setAttribute('role', 'button');
+      cardBox.setAttribute('aria-label', I18n.t('btn_flip'));
       const wEl = DOM.el('div', 'ywc-card-word');
       wEl.lang = toHtmlLang(pairStudy);
       const readEl = DOM.el('div', 'ywc-read');
@@ -3684,7 +3958,7 @@
         this.list = this.opts.onDeleteWord(item.w, this.pair);
         this.wordsMap = this.opts.getWordsMap();
         this.updatePairPill(this.pair);
-        if (this._renderListItems) this._renderListItems();
+        this._listDirty = true;
         this.refreshExportContent();
         shuffled.splice(idx, 1);
         if (shuffled.length === 0) {
@@ -3697,6 +3971,7 @@
           }
           fcContent.textContent = '';
           fcContent.appendChild(DOM.el('div', 'ywc-desc', I18n.t('vocab_empty')));
+          this.modal.focus();
           return;
         }
         if (idx >= shuffled.length) idx = 0;
@@ -3877,7 +4152,12 @@
         }
       };
       this._renderListItems = () => renderRows();
-      renderRows({ resetLimit: true });
+      if (this._activeTab === 'list') {
+        renderRows({ resetLimit: true });
+        this._listDirty = false;
+      } else {
+        this._listDirty = true;
+      }
       listContent.append(searchInp, rowsWrap);
       return listContent;
     }
@@ -3905,6 +4185,7 @@
       this.btnCopy = btnCopy;
       btnCopy.onclick = async () => {
         if (this.list.length === 0) return;
+        if (this._exportDirty) this.refreshExportContent(true);
         let copied = false;
         try {
           await navigator.clipboard.writeText(ta.value);
@@ -3930,6 +4211,7 @@
       this.btnDl = btnDl;
       btnDl.onclick = () => {
         if (this.list.length === 0) return;
+        if (this._exportDirty) this.refreshExportContent(true);
         const blob = new Blob([ta.value], { type: 'text/plain;charset=utf-8' });
         this.downloadBlob(blob, AnkiExporter.safeDeckFilename(this.pair));
       };
@@ -3993,6 +4275,16 @@
               importStatus.className = 'ywc-import-status ywc-import-err';
               return;
             }
+            if (res.added > 0 && typeof this.opts.onFlushWrite === 'function') {
+              const persisted = await this.opts.onFlushWrite();
+              if (this.isClosed) return;
+              if (persisted === false) {
+                this.syncExternalWords(this.opts.getWordsMap());
+                importStatus.textContent = I18n.t('storage_write_err');
+                importStatus.className = 'ywc-import-status ywc-import-err';
+                return;
+              }
+            }
             this.syncExternalWords(this.opts.getWordsMap());
             importStatus.textContent = `${I18n.t('import_ok')}: +${res.added} (${res.skipped} ${I18n.t('import_skipped')})`;
             importStatus.className = 'ywc-import-status ywc-import-ok';
@@ -4036,9 +4328,10 @@
         this.list = [];
         this.updatePairPill(this.pair);
         this.switchPair(this.pair, true);
+        this.modal.focus();
       };
 
-      this.refreshExportContent(true);
+      this.refreshExportContent(false);
       exBar.append(btnCopy, btnDl, btnDlAll, btnDlJson);
       if (btnImportJson) exBar.appendChild(btnImportJson);
       exBar.appendChild(btnClear);
@@ -4084,6 +4377,12 @@
       this._destroyed = false;
       this._captionsScheduler = null;
       this._playerScheduler = null;
+      this._lastRouteKey = '';
+    }
+
+    _getRouteKey() {
+      if (typeof location === 'undefined') return '';
+      return `${location.pathname || ''}${location.search || ''}`;
     }
 
     setStudyLang(lang) {
@@ -4194,14 +4493,26 @@
         this._scheduleCaptions(() => this.callbacks.onCaptionsChange(this.readCaptions()));
       });
 
-      const onRouteChange = () => {
+      this._lastRouteKey = this._getRouteKey();
+
+      const onNavigateFinish = () => {
+        this._lastRouteKey = this._getRouteKey();
         this._stopBootObserver();
         this.checkPlayer();
         this.callbacks.onNavigate?.();
       };
 
-      window.addEventListener('yt-navigate-finish', onRouteChange, { signal });
-      window.addEventListener('yt-page-data-updated', onRouteChange, { signal });
+      const onPageDataUpdated = () => {
+        const nextRoute = this._getRouteKey();
+        if (nextRoute !== this._lastRouteKey) {
+          onNavigateFinish();
+        } else {
+          this.checkPlayer();
+        }
+      };
+
+      window.addEventListener('yt-navigate-finish', onNavigateFinish, { signal });
+      window.addEventListener('yt-page-data-updated', onPageDataUpdated, { signal });
       window.addEventListener('load', () => this.checkPlayer(), { signal });
       if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
         document.addEventListener('visibilitychange', () => {
@@ -4308,11 +4619,12 @@
       const rawV = new URLSearchParams(location.search).get('v');
       let vidId = (rawV && /^[a-zA-Z0-9_-]{11}$/.test(rawV)) ? rawV : '';
       if (!vidId) {
-        const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
+        const match = location.pathname.match(/\/(shorts|embed|live)\/([a-zA-Z0-9_-]{11})(?:\/|$)/);
         if (match) vidId = match[2];
       }
+      const sec = Math.max(0, Math.floor(Number(this.video?.currentTime) || 0));
       return vidId
-        ? `https://youtu.be/${vidId}?t=${Math.floor(this.video?.currentTime || 0)}`
+        ? `https://youtu.be/${vidId}?t=${sec}`
         : `${location.origin}${location.pathname}`;
     }
 
@@ -4461,6 +4773,13 @@
         }
       }
 
+      if (studyChanged || nativeChanged) {
+        this.transManager.resetAllCooldowns?.();
+      } else {
+        // Clear DeepL cooldown on external/saved config changes (e.g. key updated via Options page).
+        this.transManager.resetProviderCooldown?.('deepl');
+      }
+
       this.applyTheme(cfg.theme);
       this.popup.setLanguages(cfg.studyLang, cfg.nativeLang);
       this.youtube.setStudyLang(cfg.studyLang);
@@ -4537,7 +4856,12 @@
 
     setEnabled(enabled) {
       const saved = this.store.setEnabled(enabled);
-      this._applyConfig(saved);
+      if (this.activeModal instanceof SettingsModal) {
+        this.activeModal.syncExternalEnabled?.(saved.enabled);
+        this.applyEnabledVisuals(saved.enabled);
+      } else {
+        this._applyConfig(saved);
+      }
       showToast(
         I18n.t(saved.enabled ? 'toast_enabled' : 'toast_disabled'),
         3500,
@@ -4609,6 +4933,7 @@
           this.tts.speak(word, studyLang, cfg.ttsOrder);
         },
         onImportBackup: raw => this.store.importWordsBackup(raw),
+        onFlushWrite: () => this.store.flush(),
         onDeleteWord: (word, pair) => this.store.deleteWord(word, pair),
         onClearPair: pair => {
           this.store.clearWords(pair);
@@ -4750,6 +5075,7 @@
       if (this._unsubWriteErr) { this._unsubWriteErr(); this._unsubWriteErr = null; }
       this.youtube.destroy();
       this.store.destroy();
+      this.popup.close();
       this.tts.clearCache();
       if (this.overlay.container.isConnected) this.overlay.container.remove();
       if (this.popup.node.isConnected) this.popup.node.remove();
@@ -5012,6 +5338,13 @@
       this._writeErrorListeners.forEach(fn => { try { fn(err); } catch {} });
     }
 
+    async flush() {
+      if (typeof this.adapter.flush === 'function') {
+        return await this.adapter.flush();
+      }
+      return true;
+    }
+
     destroy() {
       if (this._unsubscribeExternal) {
         this._unsubscribeExternal();
@@ -5032,6 +5365,7 @@
   };
 
   const MAX_LS_VALUE_LENGTH = 2_000_000;
+  const MAX_LS_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
   function hasWordEntries(map) {
     if (!isPlainObject(map)) return false;
@@ -5062,6 +5396,8 @@
         ? env.windowObj
         : (typeof window !== 'undefined' ? window : null);
       this._now = env.now || (() => Date.now());
+      this._onWriteError = null;
+      this._lastSyncWordsSig = null;
     }
 
     _gmGetWithMeta(key, fallback, { backupCorrupt = false } = {}) {
@@ -5101,7 +5437,12 @@
     }
 
     _gmSetJson(key, val) {
-      try { this._gmSet(key, JSON.stringify(val)); } catch {}
+      try {
+        this._gmSet(key, JSON.stringify(val));
+        return { ok: true, error: null };
+      } catch (err) {
+        return { ok: false, error: err };
+      }
     }
 
     _lsGet(key) {
@@ -5117,16 +5458,19 @@
 
     _lsSet(key, val) {
       try {
-        if (!this._ls) return;
+        if (!this._ls) return { ok: false, error: null };
         this._ls.setItem(key, JSON.stringify(val));
-      } catch {}
+        return { ok: true, error: null };
+      } catch (err) {
+        return { ok: false, error: err };
+      }
     }
 
     _readTrustedLsTs(raw) {
       const ts = readTimestamp(raw);
       if (!ts) return 0;
-      // Reject tampered future timestamps (> 24h ahead of local clock) from host localStorage.
-      return ts <= this._now() + 86_400_000 ? ts : 0;
+      // Reject tampered future timestamps (> 5m ahead of local clock) from host localStorage.
+      return ts <= this._now() + MAX_LS_CLOCK_SKEW_MS ? ts : 0;
     }
 
     readConfig() {
@@ -5184,9 +5528,12 @@
         );
         out._updatedAt = Math.max(this._now(), prevTs + 1);
       }
-      this._gmSetJson(STORAGE_KEYS.CONFIG, out);
+      const gmRes = this._gmSetJson(STORAGE_KEYS.CONFIG, out);
       // Never write deeplKey to localStorage because host page scripts can read it.
-      this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
+      const lsRes = this._lsSet(LS_STORAGE_KEYS.CONFIG, stripConfigSecrets(out));
+      if (!gmRes.ok && !lsRes.ok && (gmRes.error || lsRes.error)) {
+        try { this._onWriteError?.(gmRes.error || lsRes.error); } catch {}
+      }
       return out;
     }
 
@@ -5203,47 +5550,72 @@
 
       if (gmMap === null) {
         if (lsMap) {
-          this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
           if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+          this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
           return { map: lsMap, corruptKey };
         }
-        const migrated = {};
+        let migrated = {};
         const legacy = this._gmGetParsed(STORAGE_KEYS.LEGACY_WORDS, null);
         if (Array.isArray(legacy) && legacy.length && defaultPair) {
-          migrated[defaultPair] = legacy.filter(x => isValidWord(x));
+          migrated = sanitizeWordsMap(
+            { [defaultPair]: legacy.filter(x => isValidWord(x)) },
+            { parseSafeUrl: u => DOM.parseSafeVideoUrl(u), defaultDate: DOM.today() }
+          );
         }
-        this.writeWords(migrated);
+        this.writeWords(migrated, { notifyError: false });
         return { map: migrated, corruptKey };
       }
 
       if (lsMap && (lsTs > gmTs || (gmTs === 0 && !hasWordEntries(gmMap) && hasWordEntries(lsMap)))) {
-        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         if (lsTs) this._gmSetJson(STORAGE_KEYS.WORDS_TS, lsTs);
+        this._gmSetJson(STORAGE_KEYS.WORDS, lsMap);
         return { map: lsMap, corruptKey };
       }
 
       if (!lsMap && hasWordEntries(gmMap)) {
-        this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
         if (gmTs) this._lsSet(LS_STORAGE_KEYS.WORDS_TS, gmTs);
+        this._lsSet(LS_STORAGE_KEYS.WORDS, gmMap);
       }
 
       return { map: gmMap, corruptKey };
     }
 
-    writeWords(map) {
-      const prevTs = Math.max(
-        readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0)),
-        this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS))
-      );
-      const ts = Math.max(this._now(), prevTs + 1);
-      this._gmSetJson(STORAGE_KEYS.WORDS, map);
+    writeWords(map, { notifyError = true } = {}) {
+      const prevGmTs = readTimestamp(this._gmGetParsed(STORAGE_KEYS.WORDS_TS, 0));
+      const prevLsTs = this._readTrustedLsTs(this._lsGet(LS_STORAGE_KEYS.WORDS_TS));
+      const ts = Math.max(this._now(), Math.max(prevGmTs, prevLsTs) + 1);
+
+      // Write timestamp BEFORE words payload so listeners woken by WORDS / LS_WORDS
+      // never observe a stale timestamp (torn read) and roll back GM storage.
       this._gmSetJson(STORAGE_KEYS.WORDS_TS, ts);
-      this._lsSet(LS_STORAGE_KEYS.WORDS, map);
+      const gmRes = this._gmSetJson(STORAGE_KEYS.WORDS, map);
+      if (!gmRes.ok) {
+        this._gmSetJson(STORAGE_KEYS.WORDS_TS, prevGmTs);
+      }
+
       this._lsSet(LS_STORAGE_KEYS.WORDS_TS, ts);
+      const lsRes = this._lsSet(LS_STORAGE_KEYS.WORDS, map);
+      if (!lsRes.ok && this._ls) {
+        this._lsSet(LS_STORAGE_KEYS.WORDS_TS, prevLsTs);
+      }
+
+      if (notifyError && !gmRes.ok && !lsRes.ok && (gmRes.error || lsRes.error)) {
+        try { this._onWriteError?.(gmRes.error || lsRes.error); } catch {}
+      }
     }
 
-    subscribe({ onExternalConfig, onExternalWords }) {
+    subscribe({ onExternalConfig, onExternalWords, onWriteError }) {
       const cleanups = [];
+      this._onWriteError = onWriteError || null;
+      this._lastSyncWordsSig = null;
+
+      const emitExternalWordsDedup = rawVal => {
+        if (!onExternalWords) return;
+        const sig = typeof rawVal === 'string' ? rawVal : null;
+        if (sig !== null && sig === this._lastSyncWordsSig) return;
+        this._lastSyncWordsSig = sig;
+        try { onExternalWords(); } catch {}
+      };
 
       if (onExternalConfig) {
         const cfgId = this._gmAddListener(STORAGE_KEYS.CONFIG, (_name, _oldVal, _newVal, remote) => {
@@ -5255,8 +5627,8 @@
       }
 
       if (onExternalWords) {
-        const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, _newVal, remote) => {
-          if (remote) { try { onExternalWords(); } catch {} }
+        const wordsId = this._gmAddListener(STORAGE_KEYS.WORDS, (_name, _oldVal, newVal, remote) => {
+          if (remote) emitExternalWordsDedup(newVal);
         });
         if (wordsId !== null && wordsId !== undefined) {
           cleanups.push(() => this._gmRemoveListener(wordsId));
@@ -5268,14 +5640,18 @@
           if (onExternalConfig && e.key === LS_STORAGE_KEYS.CONFIG) {
             try { onExternalConfig(); } catch {}
           } else if (onExternalWords && e.key === LS_STORAGE_KEYS.WORDS) {
-            try { onExternalWords(); } catch {}
+            emitExternalWordsDedup(e.newValue);
           }
         };
         this._win.addEventListener('storage', onStorage);
         cleanups.push(() => this._win.removeEventListener('storage', onStorage));
       }
 
-      return () => cleanups.forEach(fn => { try { fn(); } catch {} });
+      return () => {
+        this._onWriteError = null;
+        this._lastSyncWordsSig = null;
+        cleanups.forEach(fn => { try { fn(); } catch {} });
+      };
     }
   }
 
