@@ -24,6 +24,7 @@ const REGEX_PREV_KEYWORDS = new Set([
   'return', 'case', 'throw', 'typeof', 'void', 'delete',
   'in', 'instanceof', 'of', 'new', 'else', 'do', 'yield', 'await',
 ]);
+const CONTROL_PAREN_KEYWORDS = new Set(['if', 'while', 'for', 'with']);
 const REGEX_PREV_PUNCT = new Set([
   '(', '[', '{', ',', ';', ':', '?', '=', '!', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>',
 ]);
@@ -41,6 +42,8 @@ function findTopLevelLineMask(src) {
   let regexInClass = false;
   let braceDepth = 0;
   const tplBraceStack = [];
+  const parenIsControlStack = [];
+  let lastWord = '';
   let canStartRegex = true;
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
@@ -60,12 +63,12 @@ function findTopLevelLineMask(src) {
       }
       if (state === 'single') {
         if (ch === '\\') { i++; continue; }
-        if (ch === "'") { state = 'code'; canStartRegex = false; }
+        if (ch === "'") { state = 'code'; canStartRegex = false; lastWord = ''; }
         continue;
       }
       if (state === 'double') {
         if (ch === '\\') { i++; continue; }
-        if (ch === '"') { state = 'code'; canStartRegex = false; }
+        if (ch === '"') { state = 'code'; canStartRegex = false; lastWord = ''; }
         continue;
       }
       if (state === 'regex') {
@@ -78,6 +81,7 @@ function findTopLevelLineMask(src) {
         if (ch === '/') {
           state = 'code';
           canStartRegex = false;
+          lastWord = '';
           // Consume trailing regex flags (g, i, m, s, u, v, y, d)
           while (i + 1 < line.length && /[a-z]/i.test(line[i + 1])) i++;
         }
@@ -85,12 +89,13 @@ function findTopLevelLineMask(src) {
       }
       if (state === 'template') {
         if (ch === '\\') { i++; continue; }
-        if (ch === '`') { state = 'code'; canStartRegex = false; continue; }
+        if (ch === '`') { state = 'code'; canStartRegex = false; lastWord = ''; continue; }
         if (ch === '$' && next === '{') {
           tplBraceStack.push(braceDepth);
           braceDepth++;
           state = 'code';
           canStartRegex = true;
+          lastWord = '';
           i++;
         }
         continue;
@@ -100,13 +105,14 @@ function findTopLevelLineMask(src) {
       if (/\s/.test(ch)) continue;
       if (ch === '/' && next === '/') break;
       if (ch === '/' && next === '*') { state = 'blockComment'; i++; continue; }
-      if (ch === '/' && canStartRegex) { state = 'regex'; regexInClass = false; continue; }
-      if (ch === "'") { state = 'single'; continue; }
-      if (ch === '"') { state = 'double'; continue; }
-      if (ch === '`') { state = 'template'; continue; }
-      if (ch === '{') { braceDepth++; canStartRegex = true; continue; }
+      if (ch === '/' && canStartRegex) { state = 'regex'; regexInClass = false; lastWord = ''; continue; }
+      if (ch === "'") { state = 'single'; lastWord = ''; continue; }
+      if (ch === '"') { state = 'double'; lastWord = ''; continue; }
+      if (ch === '`') { state = 'template'; lastWord = ''; continue; }
+      if (ch === '{') { braceDepth++; canStartRegex = true; lastWord = ''; continue; }
       if (ch === '}') {
         braceDepth = Math.max(0, braceDepth - 1);
+        lastWord = '';
         if (tplBraceStack.length && braceDepth === tplBraceStack[tplBraceStack.length - 1]) {
           tplBraceStack.pop();
           state = 'template';
@@ -119,6 +125,7 @@ function findTopLevelLineMask(src) {
         let end = i + 1;
         while (end < line.length && /[\w$]/.test(line[end])) end++;
         const word = line.slice(i, end);
+        lastWord = word;
         canStartRegex = REGEX_PREV_KEYWORDS.has(word);
         i = end - 1;
         continue;
@@ -127,19 +134,36 @@ function findTopLevelLineMask(src) {
         let end = i + 1;
         while (end < line.length && /[\w.]/.test(line[end])) end++;
         canStartRegex = false;
+        lastWord = '';
         i = end - 1;
         continue;
       }
-      if (ch === ')' || ch === ']') {
+      if (ch === '(') {
+        parenIsControlStack.push(CONTROL_PAREN_KEYWORDS.has(lastWord));
+        lastWord = '';
+        canStartRegex = true;
+        continue;
+      }
+      if (ch === ')') {
+        canStartRegex = parenIsControlStack.pop() === true;
+        lastWord = '';
+        continue;
+      }
+      if (ch === ']') {
         canStartRegex = false;
+        lastWord = '';
         continue;
       }
       if (ch === '/' && !canStartRegex) {
         canStartRegex = true;
+        lastWord = '';
         continue;
       }
       if (REGEX_PREV_PUNCT.has(ch)) {
         canStartRegex = true;
+        lastWord = '';
+      } else {
+        lastWord = '';
       }
     }
     // Single-line regex literals cannot cross unescaped line breaks

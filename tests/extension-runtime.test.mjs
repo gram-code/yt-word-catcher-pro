@@ -421,8 +421,10 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     store.destroy();
     store2.destroy();
 
-    // When storage.local.set rejects (e.g. quota exceeded), adapter rolls back cache and notifies onWriteError
+    // When storage.local.set rejects for words while a queued config write succeeds,
+    // adapter rolls back ONLY words without clobbering the updated config cache.
     const failingMock = createMockExtensionApi({
+      [STORAGE_KEYS.CONFIG]: { ...DEFAULT_CONFIG, theme: 'youtube', _updatedAt: 1000 },
       [STORAGE_KEYS.WORDS]: { 'en-ru': [{ w: 'kept', tr: 'сохранено', read: '', ctx: '', url: '', d: '2026-12-21' }] },
       [STORAGE_KEYS.WORDS_TS]: 1000,
     });
@@ -431,13 +433,22 @@ describe('Extension runtime (storage, background proxy, bundles)', () => {
     const store3 = new AppStore(adapter3, { browserLang: 'en-US' });
     let writeErrors = 0;
     store3.subscribeWriteError(() => { writeErrors++; });
-    failingMock.api.storage.local.set = async () => { throw new Error('QUOTA_BYTES quota exceeded'); };
+    const origSet = failingMock.api.storage.local.set;
+    failingMock.api.storage.local.set = async items => {
+      if (Object.hasOwn(items, STORAGE_KEYS.WORDS)) {
+        throw new Error('QUOTA_BYTES quota exceeded');
+      }
+      return origSet(items);
+    };
 
     store3.toggleWord('overflow', 'переполнение', '', '', '', 'en-ru');
+    store3.saveConfig({ ...store3.getConfig(), theme: 'midnight' });
     await adapter3.flush();
     assert.equal(writeErrors, 1);
     assert.equal(store3.hasWord('overflow', 'en-ru'), false);
     assert.equal(store3.hasWord('kept', 'en-ru'), true);
+    assert.equal(store3.getConfig().theme, 'midnight');
+    assert.equal(failingMock.getLocal()[STORAGE_KEYS.CONFIG].theme, 'midnight');
     store3.destroy();
   });
 

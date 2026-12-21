@@ -1,6 +1,6 @@
 {
   "name": "yt-word-catcher-pro",
-  "version": "12.0.1",
+  "version": "12.0.2",
   "private": true,
   "type": "module",
   "description": "Interactive YouTube subtitle translator, vocabulary builder, flashcards, and Anki exporter (userscript + Chrome/Firefox extensions)",

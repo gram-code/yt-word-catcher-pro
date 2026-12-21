@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUNDLE_PATH = path.join(ROOT, 'yt-word-catcher-pro.user.js');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 describe('Built userscript bundle invariants', () => {
   const code = fs.readFileSync(BUNDLE_PATH, 'utf8');
@@ -14,10 +15,11 @@ describe('Built userscript bundle invariants', () => {
     assert.doesNotThrow(() => new Function(code));
   });
 
-  it('preserves @name and @namespace for seamless upgrades and bumps @version to 12.0.1', () => {
+  it('preserves @name and @namespace for seamless upgrades and matches package.json @version', () => {
     assert.match(code, /^\/\/ @name\s+YT Word Catcher Pro$/m);
     assert.match(code, /^\/\/ @namespace\s+https:\/\/github\.com\/gram-code\/yt-word-catcher-pro$/m);
-    assert.match(code, /^\/\/ @version\s+12\.0\.1$/m);
+    const verRe = new RegExp(`^// @version\\s+${PKG_VERSION.replaceAll('.', '\\.')}$`, 'm');
+    assert.match(code, verRe);
   });
 
   it('contains no forbidden security/policy patterns or unprefixed CSS custom properties', () => {

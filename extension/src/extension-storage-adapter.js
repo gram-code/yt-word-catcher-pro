@@ -63,22 +63,25 @@ export class ExtensionStorageAdapter {
     this._callbacks = { onExternalConfig: null, onExternalWords: null, onWriteError: null };
   }
 
-  async _rehydrateFromStorage() {
+  async _rehydrateFromStorage({ config = true, words = true } = {}) {
     if (!this._api?.storage?.local) return false;
+    const keys = [];
+    if (config) keys.push(STORAGE_KEYS.CONFIG);
+    if (words) keys.push(STORAGE_KEYS.WORDS, STORAGE_KEYS.WORDS_TS);
+    if (!keys.length) return false;
     try {
-      const data = await storageGet(this._api, [
-        STORAGE_KEYS.CONFIG,
-        STORAGE_KEYS.WORDS,
-        STORAGE_KEYS.WORDS_TS,
-      ]);
-      const cfg = parseStoredValue(data?.[STORAGE_KEYS.CONFIG]);
-      const words = parseStoredValue(data?.[STORAGE_KEYS.WORDS]);
-      const wordsTs = readTimestamp(parseStoredValue(data?.[STORAGE_KEYS.WORDS_TS]));
-
-      this._needsLegacyKeyMigration = Boolean(isPlainObject(cfg) && isValidDeepLKey(cfg.deeplKey));
-      this._cache.config = isPlainObject(cfg) ? maskConfigSecret(cfg, this._maskSecrets) : null;
-      this._cache.words = isPlainObject(words) ? cloneJson(words) : {};
-      this._cache.wordsTs = wordsTs;
+      const data = await storageGet(this._api, keys);
+      if (config) {
+        const cfg = parseStoredValue(data?.[STORAGE_KEYS.CONFIG]);
+        this._needsLegacyKeyMigration = Boolean(isPlainObject(cfg) && isValidDeepLKey(cfg.deeplKey));
+        this._cache.config = isPlainObject(cfg) ? maskConfigSecret(cfg, this._maskSecrets) : null;
+      }
+      if (words) {
+        const nextWords = parseStoredValue(data?.[STORAGE_KEYS.WORDS]);
+        const wordsTs = readTimestamp(parseStoredValue(data?.[STORAGE_KEYS.WORDS_TS]));
+        this._cache.words = isPlainObject(nextWords) ? cloneJson(nextWords) : {};
+        this._cache.wordsTs = wordsTs;
+      }
       return true;
     } catch {
       return false;
@@ -165,7 +168,7 @@ export class ExtensionStorageAdapter {
       },
       async err => {
         if (ts) this._pendingConfig.delete(ts);
-        if (await this._rehydrateFromStorage()) {
+        if (this._pendingConfig.size === 0 && await this._rehydrateFromStorage({ config: true, words: false })) {
           try { this._callbacks.onExternalConfig?.(); } catch {}
         }
         try { this._callbacks.onWriteError?.(err); } catch {}
@@ -197,7 +200,7 @@ export class ExtensionStorageAdapter {
       () => storageSet(this._api, payload),
       async err => {
         this._pendingWords.delete(ts);
-        if (await this._rehydrateFromStorage()) {
+        if (this._pendingWords.size === 0 && await this._rehydrateFromStorage({ config: false, words: true })) {
           try { this._callbacks.onExternalWords?.(); } catch {}
         }
         try { this._callbacks.onWriteError?.(err); } catch {}

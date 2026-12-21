@@ -1,9 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DEFAULT_CONFIG, STORAGE_KEYS } from '../src/config/constants.js';
 import { bootExtensionContent } from '../extension/src/content-entry.js';
 import { initOptionsPage } from '../extension/src/options.js';
 import { initPopup, isYouTubeTabUrl } from '../extension/src/popup.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 function createMiniDom(ids = []) {
   const byId = new Map();
@@ -149,7 +155,7 @@ function createExtApiMock({ initial = {}, permsGranted = true, activeTab = null,
   const api = {
     runtime: {
       id: 'ext-pages-test',
-      getManifest: () => ({ version: '12.0.0' }),
+      getManifest: () => ({ version: PKG_VERSION }),
       getURL: p => `chrome-extension://ext-pages-test/${p}`,
       sendMessage: async () => ({ ok: true }),
       onMessage: {
@@ -248,7 +254,7 @@ describe('Extension pages (popup, options, content-entry)', () => {
 
       const ctrl = await initPopup({ api: mock.api });
       assert.equal(dom.root.lang, 'ru');
-      assert.equal(dom.byId.get('ywc-pop-ver').textContent, 'v12.0.0');
+      assert.equal(dom.byId.get('ywc-pop-ver').textContent, `v${PKG_VERSION}`);
       assert.equal(dom.byId.get('ywc-pop-perms').hidden, false);
       // Must NOT display misleading "not on YouTube" notice when permissions are not yet granted
       assert.equal(dom.byId.get('ywc-pop-status').style.display, 'none');

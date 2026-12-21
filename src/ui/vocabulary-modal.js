@@ -341,6 +341,8 @@ export class VocabularyModal extends BaseModal {
       shuffled.splice(idx, 1);
       if (shuffled.length === 0) {
         this._cardsEmpty = true;
+        this._currentCardKey = '';
+        this._currentCardFlipped = false;
         if (this.cardKeyHandler) {
           window.removeEventListener('keydown', this.cardKeyHandler, true);
           this.cardKeyHandler = null;

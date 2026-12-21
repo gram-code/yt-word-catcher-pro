@@ -796,6 +796,19 @@ describe('UI modals & SubtitleSelectionController', () => {
       vm.syncExternalWords(wordsMap);
       assert.equal(vm.modal.querySelectorAll('.ywc-card-word')[0].textContent, 'alpha');
       assert.ok(vm.modal.querySelectorAll('.ywc-card-hint')[0].textContent.startsWith('1 / 1'));
+
+      // Deleting the last flipped card must reset _currentCardFlipped so re-adding the same word starts unflipped
+      if (vm.modal.querySelectorAll('.ywc-card-tr')[0].style.display !== 'block') {
+        vm.modal.querySelectorAll('.ywc-card-box')[0].onclick();
+      }
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-tr')[0].style.display, 'block');
+      const cardDelBtn = vm.modal.querySelectorAll('.ywc-btn-danger-ghost')[0];
+      wordsMap = { 'en-ru': [] };
+      cardDelBtn.onclick();
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-word').length, 0);
+      wordsMap = { 'en-ru': [{ w: 'alpha', tr: 'альфа', read: '', ctx: '', url: '' }] };
+      vm.syncExternalWords(wordsMap);
+      assert.equal(vm.modal.querySelectorAll('.ywc-card-tr')[0].style.display, 'none');
       vm.close({ handoff: false, resumeVideo: false });
 
       // Large Word List pagination: 125 words initially renders 100 rows + "Show more (+25)" button

@@ -50,9 +50,10 @@ describe('bundler-core', () => {
         "const HTML_RE = /[&<>\"']/g;",
         "const WORD_RE = /[\\p{L}]+(?:['’\\-][\\p{L}]+)*/gu;",
         'const COMMENT_LIKE_RE = /\\/* not a block comment */g;',
-        'const DIV = 10 / 2 / 5;',
+        'const DIV = (10 + 2) / 2 / 3;',
+        'function checkCtrl(ok, s) { if (ok) /[\'"]/g.test(s); return (10 + 2) / 2 === 6; }',
         'export const AFTER_REGEX = 123;',
-        'export function afterRegexFn() { return HTML_RE.test("\'") && WORD_RE.test("a\'b") && COMMENT_LIKE_RE.source.length > 0 && DIV === 1; }',
+        'export function afterRegexFn() { return HTML_RE.test("\'") && WORD_RE.test("a\'b") && COMMENT_LIKE_RE.source.length > 0 && DIV === 2 && checkCtrl(true, "\'"); }',
       ].join('\n'),
       'entry.js': [
         "import { AFTER_REGEX, afterRegexFn } from './regex-heavy.js';",
