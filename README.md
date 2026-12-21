@@ -3,12 +3,12 @@
 <p>
   <img src="https://img.shields.io/badge/version-11.0.1-blue" alt="Version 11.0.1" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
-  <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-install-red" alt="Install on GreasyFork" height="20" /></a>
-  <img src="https://img.shields.io/badge/targets-Userscript%20%7C%20Chrome%20%7C%20Firefox-orange" alt="Userscript | Chrome | Firefox" height="20" />
+  <a href="https://github.com/gram-code/yt-word-catcher-pro/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Releases-Chrome%20%7C%20Firefox-2ea44f" alt="GitHub Releases" height="20" /></a>
+  <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-Userscript-red" alt="Install Userscript on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/built-Vibe--Coded%20with%20AI-blueviolet" alt="Vibe-Coded with AI" height="20" />
 </p>
 
-A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder built from a single zero-dependency codebase targeting **Userscript**, **Chrome (MV3)**, and **Firefox (MV3)**. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, review flashcards, search your word list, and export/import decks for Anki.
+A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder built from a single zero-dependency codebase targeting **Chrome (MV3)**, **Firefox (MV3)**, and **Userscript**. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, study flashcards with audio, search your word list, and export/import decks for Anki.
 
 ---
 
@@ -17,64 +17,83 @@ A 100% free, open-source interactive YouTube subtitle translator and vocabulary 
 This project was **vibe-coded with AI** — iteratively built, audited for security, hardened, and cleaned up with AI coding assistants.
 
 Why you can still inspect and trust it:
-- **Readable, unminified output:** Authored as clean ES modules in [`src/`](./src) and assembled into a single unminified, unobfuscated [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) by a tiny zero-dependency build script ([`scripts/build-userscript.mjs`](./scripts/build-userscript.mjs)) — zero `node_modules` and zero third-party runtime libraries.
-- **Inspectable & tested source:** You can inspect the full userscript directly before installing it and run the built-in Node test suite (`npm test`) without installing packages.
+- **Readable, unminified output:** Authored as clean ES modules in [`src/`](./src) and [`extension/`](./extension) and assembled into unminified, unobfuscated bundles by a tiny zero-dependency build script ([`scripts/bundler-core.mjs`](./scripts/bundler-core.mjs)) — zero `node_modules` and zero third-party runtime libraries.
+- **Inspectable & tested source:** Every build target can be audited line-by-line before installing, and the full test suite (`npm test`, 57 tests) runs on built-in Node.js with no package installation.
 - **Contributions welcome:** Bug reports, edge-case fixes, translations, and pull requests are always appreciated.
 
 ---
 
 ## Features
 
-- **Click & Phrase Selection in Subtitles:** Click any single word or drag across multiple tokens to translate phrases while automatically pausing the video (and resuming when closed).
+- **Click & Phrase Selection in Subtitles:** Click any word or drag across multiple tokens to translate phrases while automatically pausing the video (and resuming when closed). Automatically strips YouTube's `>>` speaker markers.
 - **Smart CJK Tokenization:** Uses the browser's native `Intl.Segmenter` API for word-level segmentation in Japanese (`ja`), Chinese (`zh`), and Korean (`ko`).
 - **4 Translation Engines with Automatic Fallback:** Reorderable priority queue with automatic failover across **Google Translate**, **Microsoft Bing (Edge)**, **DeepL** (Free & Pro API key), and **MyMemory**.
-- **Text-to-Speech (TTS):** Configurable priority between **Google Translate TTS** (online MP3 streaming with header verification) and the **System Speech Synthesizer** (offline).
+- **Text-to-Speech (TTS):** Configurable priority between **Google Translate TTS** (online MP3 streaming with header verification) and the **System Speech Synthesizer** (offline) — available both in the subtitle popup and on flashcards.
 - **Per-Language-Pair Dictionaries:** Automatically organizes saved words by learning/native language pair (e.g., `EN → RU`, `JA → EN`) with context sentences and video timestamps.
-- **Built-in Flashcards:** Simple card review mode with keyboard shortcuts (`Space`/`Enter` to flip, `←`/`→` or `A`/`D` to navigate), one-click replay at the exact video moment, and per-card deletion.
-- **Anki Export (`.txt` & `.zip`):** Export the active language pair as an Anki-ready tab-separated `.txt` file (`#separator:tab`, `#html:true`) or back up all pairs at once into a UTF-8 `.zip` archive.
-- **Customizable Overlay & Quick Toggle:** 4 color themes (*Classic Amber*, *YouTube Native*, *Clean Paper*, *Midnight Neon*), font presets, font size, background opacity, vertical offset, and an On/Off toggle to restore native YouTube captions without disabling the script.
+- **Flashcards + Searchable Word List:** Shuffled card review with keyboard shortcuts (`Space`/`Enter` flip, `S` pronounce, `←`/`→` or `A`/`D` navigate), one-click replay at the exact video moment, and a **Word List** tab with instant search across words, translations, readings, and contexts.
+- **Anki Export (`.txt` / `.zip`) & JSON Backup / Import:** Export the active pair as an Anki-ready TSV `.txt` (`#separator:tab`, `#html:true`), export all pairs into a UTF-8 `.zip`, or save/restore a full `.json` backup (also makes migrating from the Userscript to the Chrome/Firefox Extension effortless).
+- **Extension Toolbar Popup & Options Page:** Toggle interactive subtitles, switch language pairs, check saved word counts, and open Vocabulary/Settings from any tab (even when YouTube is not open).
+- **Customizable Overlay & Quick Hotkey:** 4 themes (*Classic Amber*, *YouTube Native*, *Clean Paper*, *Midnight Neon*), font presets, font size, background opacity, vertical offset, and `Alt+Shift+Y` to toggle custom subtitles on/off at any time.
 - **Multilingual Support:** 5 interface languages (`en`, `ru`, `es`, `de`, `fr`) and 14 translation languages (`en`, `ru`, `es`, `de`, `fr`, `it`, `pt`, `pl`, `uk`, `ja`, `ko`, `zh`, `nl`, `tr`).
 
 ---
 
 ## Installation
 
-1. Install a userscript manager in your browser:
+### Option 1: Chrome / Edge / Brave / Chromium (MV3 Extension)
+
+1. Download **`yt-word-catcher-pro-chrome-v*.zip`** from the latest [GitHub Release](https://github.com/gram-code/yt-word-catcher-pro/releases/latest) *(or build locally with `npm run build:chrome` → `dist/chrome`)*.
+2. Unzip the archive into a permanent folder on your computer.
+3. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`).
+4. Enable **Developer mode** (top-right toggle).
+5. Click **Load unpacked** and select the extracted folder (containing `manifest.json`).
+6. Open or reload any YouTube video with captions enabled (`CC`). Pin the extension icon in your toolbar for quick access to toggles, language pairs, Vocabulary, and Settings.
+
+### Option 2: Firefox (MV3 Extension)
+
+- **Signed `.xpi` (permanent install, when attached to GitHub Releases / AMO):**
+  Open the signed `.xpi` file in Firefox and click **Add** when prompted.
+- **Unsigned `.zip` / local build (temporary install for testing):**
+  1. Download **`yt-word-catcher-pro-firefox-v*.zip`** from [GitHub Releases](https://github.com/gram-code/yt-word-catcher-pro/releases/latest) *(or build locally with `npm run build:firefox` → `dist/firefox`)*.
+  2. Open `about:debugging#/runtime/this-firefox`.
+  3. Click **Load Temporary Add-on…** and select `manifest.json` (or the `.zip` archive).
+
+> [!IMPORTANT]
+> **Firefox Manifest V3 site permissions:**
+> Firefox treats `host_permissions` in MV3 extensions as optional until granted. After installing, click the **YT Word Catcher Pro** toolbar icon and press **Grant permissions** (or enable permissions under `about:addons` → *YT Word Catcher Pro* → *Permissions*), then reload your YouTube tab.
+
+### Option 3: Userscript (Tampermonkey / Violentmonkey — Chrome, Firefox, Edge, Safari)
+
+1. Install a userscript manager:
    - [Tampermonkey](https://www.tampermonkey.net/) (Chrome, Firefox, Edge, Safari)
    - [Violentmonkey](https://violentmonkey.github.io/) (Chrome, Firefox, Edge)
 2. Install the script:
-   - **From GreasyFork (Recommended):** Install directly from [GreasyFork](https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro).
-   - **From GitHub:** Open [`yt-word-catcher-pro.user.js`](https://raw.githubusercontent.com/gram-code/yt-word-catcher-pro/main/yt-word-catcher-pro.user.js) — your userscript manager will prompt you to install it.
-   - **Manual:** Copy the contents of [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) into a new script in Tampermonkey or Violentmonkey and save.
-3. Open (or reload) any YouTube video with captions enabled (`CC`), click a word in the subtitles, or click the book icon in the YouTube player bar to open your Vocabulary & Settings.
+   - **From GreasyFork (Recommended):** Install from [GreasyFork](https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro).
+   - **From GitHub:** Open [`yt-word-catcher-pro.user.js`](https://raw.githubusercontent.com/gram-code/yt-word-catcher-pro/main/yt-word-catcher-pro.user.js).
+   - **Manual:** Paste [`yt-word-catcher-pro.user.js`](./yt-word-catcher-pro.user.js) into a new userscript and save.
+3. Open (or reload) any YouTube video with captions (`CC`), click any word, or click the book icon in the YouTube player bar.
 
 > [!IMPORTANT]
-> **Required browser permissions (otherwise the script will not run):**
-> - **Chrome / Edge / Brave / Chromium-based (Manifest V3):**
->   - **Chromium 138+:** Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`) → click **Details** on Tampermonkey / Violentmonkey → enable **Allow User Scripts**.
->   - **Chromium 120–137:** Open `chrome://extensions` → enable **Developer mode** (top-right toggle).
-> - **Safari (macOS):** Enable the userscript manager in **Safari → Settings → Extensions** and allow it on `youtube.com` (**Always Allow**).
-> - **Firefox:** Works out of the box — no extra browser toggle required.
->
-> Reload any already-open YouTube tabs after changing extension permissions.
+> **Userscript manager permissions (only needed for Option 3):**
+> - **Chromium 138+:** `chrome://extensions` → **Details** on Tampermonkey / Violentmonkey → enable **Allow User Scripts**.
+> - **Chromium 120–137:** `chrome://extensions` → enable **Developer mode**.
+> - **Safari (macOS):** **Safari → Settings → Extensions** → enable Tampermonkey and allow on `youtube.com` (**Always Allow**).
+> - **Firefox:** Works out of the box.
 
-### Browser Extensions (Chrome & Firefox)
+*(Note: A native Safari Web Extension target is maintained separately on the [`safari-extension`](https://github.com/gram-code/yt-word-catcher-pro/tree/safari-extension) branch.)*
 
-Build both browser extension targets from source (`npm run build:extensions`), then load locally:
+### Migrating Vocabulary (Userscript ↔ Browser Extension)
 
-- **Chrome / Edge / Brave (MV3):** Open `chrome://extensions` → enable **Developer mode** → **Load unpacked** → select `dist/chrome`.
-- **Firefox (MV3):** Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → select `dist/firefox/manifest.json` (then click the toolbar icon to grant site permissions).
-- **Safari:** Use the **Userscript** via Tampermonkey above (the native Safari Web Extension target is maintained separately on the `safari-extension` branch).
-
-To package store-ready `.zip` archives into `dist/packages/`, run `npm run pack:extensions`. See [`PRIVACY.md`](./PRIVACY.md) for the extension privacy policy.
+1. Open **Vocabulary → Export & Backup** in your current setup and click **💾 Backup (.json)**.
+2. Open **Vocabulary → Export & Backup** in the new browser extension (or Options page) and click **📥 Import (.json)** — all language pairs are merged cleanly without duplicates.
 
 ---
 
 ## Privacy & External Services
 
-This userscript collects **no analytics or telemetry** and never sends your cookies to third-party APIs (`anonymous: true` is enforced on every `GM_xmlhttpRequest` call).
+YT Word Catcher Pro collects **no analytics or telemetry** and never sends your browser cookies to third-party APIs (`credentials: 'omit'` in extensions / `anonymous: true` in userscript). Full policy: [`PRIVACY.md`](./PRIVACY.md).
 
-### External Domains (`@connect`)
+### External Domains (`host_permissions` / `@connect`)
 
 | Domain | Service | Data Sent | Purpose |
 | --- | --- | --- | --- |
@@ -88,24 +107,25 @@ This userscript collects **no analytics or telemetry** and never sends your cook
 
 ### Local Storage & API Key Security
 
-- **Userscript manager storage + `localStorage` fallback:** Your saved vocabulary, preferences, and optional DeepL API key are stored locally in your userscript manager's storage (`GM_getValue` / `GM_setValue`), never sent to any author-controlled server. Non-sensitive preferences (languages, theme, typography, provider order) and saved vocabulary are also mirrored to `youtube.com` `localStorage` as a resilience fallback for browsers where userscript storage can reset on reload or update (such as Tampermonkey on Safari). **Your DeepL API key is never written to `localStorage`** and stays strictly inside userscript manager storage. Saved video timestamp links are restricted to `https://` YouTube domains (`youtu.be` / `youtube.com`). (Note: if you enable cloud sync in Tampermonkey/Violentmonkey, your manager may sync its own storage.)
-- **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL API key field) and toast notifications are rendered inside a `closed` Shadow DOM to keep them isolated from YouTube's Light DOM.
-- **No cookie forwarding:** Every outbound request uses `anonymous: true` so browser cookies are never leaked to external translation or TTS endpoints.
-- **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public translation database. MyMemory cannot currently be disabled, so placing reliable providers (or a personal DeepL API key) ahead of it reduces the chance of falling back to MyMemory.
+- **Browser Extensions (Chrome & Firefox):** All settings, saved vocabulary, and your optional DeepL API key are stored exclusively in `browser.storage.local` (isolated from web pages, no `localStorage` mirror). Once saved, your DeepL API key is never exposed to YouTube content-script memory — the extension background worker reads it directly from `storage.local` and sends it only to the DeepL API.
+- **Userscript:** Stored locally in your userscript manager (`GM_getValue` / `GM_setValue`), with a `youtube.com` `localStorage` resilience mirror for non-sensitive preferences and vocabulary (to protect against Safari Tampermonkey storage resets). **Your DeepL API key is never written to `localStorage`.**
+- **Closed Shadow DOM isolation:** All settings and vocabulary modals (including the DeepL key field) and toast notifications render inside a `closed` Shadow DOM isolated from YouTube's Light DOM.
+- **Minimal extension permissions:** Only `storage`, `declarativeNetRequestWithHostAccess` (to attach the `Referer` header strictly to `translate.google.com/translate_tts`), and `host_permissions` limited to `youtube.com` and the 7 API domains above — no `<all_urls>` and no `tabs` permission.
+- **MyMemory public database notice:** MyMemory is a public community translation memory — text sent to MyMemory may be stored in their public database. Placing reliable providers (or a personal DeepL API key) ahead of MyMemory avoids falling back to it.
 
 ---
 
 ## Known Limitations
 
-- **Unofficial endpoints (Google & MS Bing):** Google Translate, Google Translate TTS, and Microsoft Edge/Bing rely on unofficial web endpoints and may occasionally rate-limit or temporarily block requests. For the highest translation stability and accuracy, configure a free personal [DeepL API Free](https://www.deepl.com/pro-api) key.
-- **Desktop YouTube only:** Built for desktop `www.youtube.com` / `youtube.com`. Mobile YouTube (`m.youtube.com`) and Shorts players with non-standard caption containers are not supported.
-- **No built-in SRS algorithm:** The included flashcards provide a simple shuffled review mode rather than a Spaced Repetition System (SRS). For full spaced repetition scheduling, export your decks to [Anki](https://apps.ankiweb.net/) using the built-in `.txt` or `.zip` export.
+- **Unofficial endpoints (Google & MS Bing):** Google Translate, Google Translate TTS, and Microsoft Edge/Bing rely on unofficial web endpoints and may occasionally rate-limit requests. For maximum reliability, configure a free personal [DeepL API Free](https://www.deepl.com/pro-api) key.
+- **Desktop YouTube only:** Built for desktop `www.youtube.com` / `youtube.com` (including standard Shorts players). Mobile YouTube (`m.youtube.com`) is not supported.
+- **No built-in SRS algorithm:** The included flashcards provide a shuffled review mode rather than Spaced Repetition (SRS). For full spaced repetition, export your decks to [Anki](https://apps.ankiweb.net/) via `.txt` or `.zip`.
 - **Asian languages (CJK — Japanese, Chinese, Korean):**
-  - **Transliteration (Romaji / Pinyin / Romanization):** Provided only by Google Translate (not available when DeepL or MS Bing is the active responder). For Japanese, Google returns Romaji rather than Furigana/Hiragana.
-  - **Word segmentation:** Uses the browser's native `Intl.Segmenter` without heavy morphological dictionaries. In Japanese, inflected verb/adjective endings may split from stems (drag-select to translate the full word/phrase); in Korean, tokens keep attached particles/endings as distinct dictionary entries.
-  - **Chinese variant:** Configured for Simplified Chinese (`zh-CN` / `zh-Hans`). Traditional Chinese captions are understood on input, while translations to Chinese and TTS output Simplified Chinese / Mandarin.
+  - **Transliteration (Romaji / Pinyin / Romanization):** Provided only by Google Translate (not DeepL or MS Bing). For Japanese, Google returns Romaji rather than Furigana/Hiragana.
+  - **Word segmentation:** Uses the browser's native `Intl.Segmenter` without heavy morphological dictionaries. In Japanese, inflected verb/adjective endings may split from stems (drag-select to translate the full word/phrase); in Korean, tokens keep attached particles/endings as distinct entries.
+  - **Chinese variant:** Configured for Simplified Chinese (`zh-CN` / `zh-Hans`). Traditional Chinese captions are understood on input; translations to Chinese and TTS output Simplified Chinese / Mandarin.
 - **Portuguese variant:** Uses European Portuguese (`pt-PT`) by default for DeepL translations and TTS voices.
-- **Browser storage volatility:** Userscript storage can be cleared if you uninstall your userscript manager or reset browser profiles. Back up your vocabulary regularly via **Export All Decks (.zip)**.
+- **Back up your vocabulary:** Browser/extension data can be wiped when uninstalling or resetting profiles. Export regularly via **💾 Backup (.json)** or **📦 Export All Decks (.zip)**.
 
 ---
 
