@@ -4,11 +4,19 @@
   <img src="https://img.shields.io/badge/version-12.0.3-blue" alt="Version 12.0.3" height="20" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" height="20" />
   <a href="https://github.com/gram-code/yt-word-catcher-pro/releases/latest"><img src="https://img.shields.io/badge/GitHub%20Releases-Chrome%20%7C%20Firefox-2ea44f" alt="GitHub Releases" height="20" /></a>
-  <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro"><img src="https://img.shields.io/badge/GreasyFork-Userscript-red" alt="Install Userscript on GreasyFork" height="20" /></a>
   <img src="https://img.shields.io/badge/built-Vibe--Coded%20with%20AI-blueviolet" alt="Vibe-Coded with AI" height="20" />
 </p>
 
 A 100% free, open-source interactive YouTube subtitle translator and vocabulary builder built from a single zero-dependency codebase targeting **Chrome (MV3)**, **Firefox (MV3)**, and **Userscript**. Click any word or drag-select phrases directly in YouTube captions to see instant translations, hear pronunciation, save words by language pair, study flashcards with audio, search your word list, and export/import decks for Anki.
+
+<p>
+  <a href="https://chromewebstore.google.com/detail/yt-word-catcher-pro/abmkaeafmeeocmdehimlhlapdpjingmg">
+    <img src="https://img.shields.io/badge/Add%20to%20Chrome-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome — Chrome Web Store" height="36" />
+  </a>
+  <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro">
+    <img src="https://img.shields.io/badge/Install%20Userscript-GreasyFork-d32f2f?style=for-the-badge&logo=greasyfork&logoColor=white" alt="Install Userscript — GreasyFork" height="36" />
+  </a>
+</p>
 
 ---
 
@@ -89,12 +97,21 @@ Why you can still inspect and trust it:
 
 ### Option 1: Chrome / Edge / Brave / Chromium (MV3 Extension)
 
+- **From Chrome Web Store (Recommended):**
+  Install in one click from the [Chrome Web Store](https://chromewebstore.google.com/detail/yt-word-catcher-pro/abmkaeafmeeocmdehimlhlapdpjingmg) *(works on Chrome, Edge, Brave, Arc, Opera, and Vivaldi)*.
+  Open or reload any YouTube video with captions enabled (`CC`), and pin the extension icon in your toolbar for quick access.
+
+<details>
+<summary>Manual / local unpacked install</summary>
+
 1. Download **`yt-word-catcher-pro-chrome-v*.zip`** from the latest [GitHub Release](https://github.com/gram-code/yt-word-catcher-pro/releases/latest) *(or build locally with `npm run build:chrome` → `dist/chrome`)*.
 2. Unzip the archive into a permanent folder on your computer.
 3. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`).
 4. Enable **Developer mode** (top-right toggle).
 5. Click **Load unpacked** and select the extracted folder (containing `manifest.json`).
-6. Open or reload any YouTube video with captions enabled (`CC`). Pin the extension icon in your toolbar for quick access to toggles, language pairs, Vocabulary, and Settings.
+6. Open or reload any YouTube video with captions enabled (`CC`).
+
+</details>
 
 ### Option 2: Firefox (MV3 Extension)
 
