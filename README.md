@@ -13,6 +13,9 @@ A 100% free, open-source interactive YouTube subtitle translator and vocabulary 
   <a href="https://chromewebstore.google.com/detail/yt-word-catcher-pro/abmkaeafmeeocmdehimlhlapdpjingmg">
     <img src="https://img.shields.io/badge/Add%20to%20Chrome-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome — Chrome Web Store" height="36" />
   </a>
+  <a href="https://addons.mozilla.org/addon/yt-word-catcher-pro/">
+    <img src="https://img.shields.io/badge/Add%20to%20Firefox-Firefox%20Add--ons-FF7139?style=for-the-badge&logo=firefoxbrowser&logoColor=white" alt="Add to Firefox — Firefox Add-ons" height="36" />
+  </a>
   <a href="https://greasyfork.org/en/scripts/612077-yt-word-catcher-pro">
     <img src="https://img.shields.io/badge/Install%20Userscript-GreasyFork-d32f2f?style=for-the-badge&logo=greasyfork&logoColor=white" alt="Install Userscript — GreasyFork" height="36" />
   </a>
@@ -115,16 +118,21 @@ Why you can still inspect and trust it:
 
 ### Option 2: Firefox (MV3 Extension)
 
-- **Signed `.xpi` (permanent install, when attached to GitHub Releases / AMO):**
-  Open the signed `.xpi` file in Firefox and click **Add** when prompted.
-- **Unsigned `.zip` / local build (temporary install for testing):**
-  1. Download **`yt-word-catcher-pro-firefox-v*.zip`** from [GitHub Releases](https://github.com/gram-code/yt-word-catcher-pro/releases/latest) *(or build locally with `npm run build:firefox` → `dist/firefox`)*.
-  2. Open `about:debugging#/runtime/this-firefox`.
-  3. Click **Load Temporary Add-on…** and select `manifest.json` (or the `.zip` archive).
+- **From Firefox Add-ons (Recommended):**
+  Install in one click from [Firefox Add-ons (AMO)](https://addons.mozilla.org/addon/yt-word-catcher-pro/).
 
 > [!IMPORTANT]
 > **Firefox Manifest V3 site permissions:**
 > Firefox treats `host_permissions` in MV3 extensions as optional until granted. After installing, click the **YT Word Catcher Pro** toolbar icon and press **Grant permissions** (or enable permissions under `about:addons` → *YT Word Catcher Pro* → *Permissions*), then reload your YouTube tab.
+
+<details>
+<summary>Manual / local temporary install</summary>
+
+1. Download **`yt-word-catcher-pro-firefox-v*.zip`** from the latest [GitHub Release](https://github.com/gram-code/yt-word-catcher-pro/releases/latest) *(or build locally with `npm run build:firefox` → `dist/firefox`)*.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on…** and select `manifest.json` (or the `.zip` archive).
+
+</details>
 
 ### Option 3: Userscript (Tampermonkey / Violentmonkey — Chrome, Firefox, Edge, Safari)
 
